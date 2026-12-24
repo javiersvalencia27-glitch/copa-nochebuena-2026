@@ -2,6 +2,7 @@ window.COPA = window.COPA || {};
 
 COPA.Extras = (() => {
   let varPlayerId = "p01";
+  let varBoardSlot = 1;
   let varMode = "llena";
   let impostorRevealed = false;
 
@@ -9,18 +10,20 @@ COPA.Extras = (() => {
   let mobileImpRound = 1;
   let mobileImpCount = 1;
 
-  // Probable / Secretos (precargado del Google Sheets)
+  // Probable / Secretos (TV)
   let partySubMode = "probable"; // "probable" | "boveda"
   let probableDeck = [];
   let probableIdx = 0;
-  let probableAwardTarget = "p01";
 
   let vaultDeck = [];
   let vaultIdx = 0;
   let vaultRevealed = false;
 
-  // Paleta de voto móvil
-  let mobileVotePickId = "";
+  // Tablero de consenso / conteo de votos de mesa en TV
+  let tallyVotes = {};
+
+  // Voto bloqueado por número de pregunta en celular (no se puede cambiar)
+  let mobileVoteRound = 1;
 
   // Cronómetro ascendente libre (hasta que se pause)
   let swSeconds = 0;
@@ -78,7 +81,7 @@ COPA.Extras = (() => {
     `;
   }
 
-  // ---- VAR DETERMINISTA ----
+  // ---- VAR DETERMINISTA (CON SELECTOR DE TABLA 1..6) ----
   function checkVictory(board16, calledSet, mode) {
     const hit = board16.map((id) => calledSet.has(id));
     if (mode === "llena") return hit.every(Boolean);
@@ -92,6 +95,7 @@ COPA.Extras = (() => {
   }
 
   function setVarPlayer(id) { varPlayerId = id; renderVar(); }
+  function setVarBoardSlot(slot) { varBoardSlot = Math.max(1, Math.min(6, Number(slot) || 1)); renderVar(); }
   function setVarMode(mode) { varMode = mode; renderVar(); }
 
   function renderVar() {
@@ -100,7 +104,7 @@ COPA.Extras = (() => {
     const room = COPA.App.getRoom();
     const round = COPA.Players.getState().loteriaRound || 1;
     const calledSet = new Set(COPA.Loteria.getCalledCards());
-    const board = COPA.Loteria.getBoardCards(room, varPlayerId, round);
+    const board = COPA.Loteria.getBoardCards(room, varPlayerId, round, varBoardSlot);
     const valid = checkVictory(board, calledSet, varMode);
     const hitsCount = board.filter((id) => calledSet.has(id)).length;
     const player = COPA.Players.getById(varPlayerId);
@@ -108,12 +112,15 @@ COPA.Extras = (() => {
     el.innerHTML = `
       <div class="card-box scroll-box text-center">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-          <h2 style="margin:0;">📺 VAR Oficial (Sala ${room} • Ronda ${round})</h2>
+          <h2 style="margin:0;">📺 VAR Oficial (Sala ${room} • Ronda ${round} • Tabla #${varBoardSlot})</h2>
           <div class="controls-row" style="margin:0;">
-            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.85rem;" onchange="COPA.Extras.setVarPlayer(this.value)">
+            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.84rem;text-transform:none;" onchange="COPA.Extras.setVarPlayer(this.value)">
               ${COPA.PLAYERS_CATALOG.map((p) => `<option value="${p.id}" ${p.id === varPlayerId ? "selected" : ""}>${p.name}</option>`).join("")}
             </select>
-            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.85rem;" onchange="COPA.Extras.setVarMode(this.value)">
+            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.84rem;text-transform:none;" onchange="COPA.Extras.setVarBoardSlot(this.value)">
+              ${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === varBoardSlot ? "selected" : ""}>Tabla ${n}</option>`).join("")}
+            </select>
+            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.84rem;text-transform:none;" onchange="COPA.Extras.setVarMode(this.value)">
               <option value="llena" ${varMode === "llena" ? "selected" : ""}>Tabla Llena (16)</option>
               <option value="linea" ${varMode === "linea" ? "selected" : ""}>Línea</option>
               <option value="esquinas" ${varMode === "esquinas" ? "selected" : ""}>4 Esquinas</option>
@@ -123,7 +130,7 @@ COPA.Extras = (() => {
 
         <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
           <div style="padding:8px 14px;border-radius:10px;font-weight:800;background:${valid ? "rgba(0,184,148,0.22)" : "rgba(230,57,70,0.24)"};border:1px solid ${valid ? "var(--teal)" : "var(--crimson)"};">
-            ${valid ? `✅ ¡LOTERÍA VÁLIDA para ${player.name}! (${hitsCount}/16)` : `🚨 FALSO GRITO — Aún incompleta (${hitsCount}/16)`}
+            ${valid ? `✅ ¡LOTERÍA VÁLIDA para ${player.name} (Tabla #${varBoardSlot})! (${hitsCount}/16)` : `🚨 FALSO GRITO — Aún incompleta (${hitsCount}/16)`}
           </div>
           ${valid
             ? `<button class="btn btn-sm btn-gold" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();COPA.Players.addPoints('${player.id}', 30);">🏆 Validar (+30 pts)</button>`
@@ -337,7 +344,7 @@ COPA.Extras = (() => {
     btn.addEventListener("pointercancel", hide);
   }
 
-  // ---- ¿QUIÉN ES MÁS PROBABLE? + BÓVEDA DE SECRETOS (GOOGLE SHEETS PRECARGADO) ----
+  // ---- ¿QUIÉN ES MÁS PROBABLE? + BÓVEDA DE SECRETOS (CON CONSENSO EN TV) ----
   function ensurePartyDecks() {
     if (probableDeck.length === 0) {
       probableDeck = COPA.Net.seededShuffle(COPA.CONTENT.mostLikely, `PROB::${COPA.App.getRoom()}`);
@@ -345,6 +352,84 @@ COPA.Extras = (() => {
     if (vaultDeck.length === 0) {
       vaultDeck = COPA.Net.seededShuffle(COPA.CONTENT.vaultSecrets, `VAULT::${COPA.App.getRoom()}`);
     }
+  }
+
+  function resetTally() {
+    tallyVotes = {};
+  }
+
+  function addTallyVote(playerId) {
+    tallyVotes[playerId] = (tallyVotes[playerId] || 0) + 1;
+    const total = Object.values(tallyVotes).reduce((a, b) => a + b, 0);
+    const nonZero = Object.values(tallyVotes).filter((v) => v > 0);
+    if (total === COPA.PLAYERS_CATALOG.length && nonZero.length === 1) {
+      COPA.Audio.playSfx("fanfare");
+      launchConfetti();
+    } else {
+      COPA.Audio.playSfx("bean");
+    }
+    renderSecretosHost();
+  }
+
+  function clearTallyVotes() {
+    resetTally();
+    COPA.Audio.playSfx("click");
+    renderSecretosHost();
+  }
+
+  function renderTallyBoardHtml() {
+    const entries = COPA.PLAYERS_CATALOG.map((p) => ({
+      ...p,
+      votes: tallyVotes[p.id] || 0,
+    }));
+    const total = entries.reduce((sum, p) => sum + p.votes, 0);
+    const maxVotes = Math.max(0, ...entries.map((p) => p.votes));
+    const leaders = maxVotes > 0 ? entries.filter((p) => p.votes === maxVotes) : [];
+    const isUnanimous = leaders.length === 1 && total >= 2 && leaders[0].votes === total;
+
+    let bannerHtml = `<p class="subtitle-sm" style="margin:6px 0 0;">A la cuenta de 3, todos muestran su celular sellado y tú tocas aquí a los votados para ver si hubo consenso:</p>`;
+    if (leaders.length === 1) {
+      const win = leaders[0];
+      bannerHtml = `
+        <div class="consensus-banner ${isUnanimous ? "unanimous" : ""}">
+          ${isUnanimous
+            ? `🔥 ¡UNANIMIDAD TOTAL! Todos (${total}/${total}) votaron por ${win.name}`
+            : `👑 Más votado: ${win.name} (${win.votes} de ${total} votos)`}
+        </div>
+        <div class="controls-row mt-12" style="margin-bottom:0;">
+          <button class="btn btn-xs btn-gold" onclick="COPA.Players.addPoints('${win.id}', 10)">🏅 +10 pts a ${win.name}</button>
+          <button class="btn btn-xs btn-magenta" onclick="COPA.Players.addMezcal('${win.id}', 1)">🥃 +1 Mezcal a ${win.name}</button>
+        </div>
+      `;
+    } else if (leaders.length > 1) {
+      const names = leaders.map((l) => l.name).join(" y ");
+      bannerHtml = `
+        <div class="consensus-banner">
+          ⚖️ ¡EMPATE con ${maxVotes} votos c/u!: ${names}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="tally-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+          <strong style="font-size:0.84rem;color:var(--gold);">🗳️ Conteo de Mesa (${total} / ${COPA.PLAYERS_CATALOG.length} votos)</strong>
+          ${total > 0 ? `<button class="btn btn-xs btn-outline" onclick="COPA.Extras.clearTallyVotes()">🧹 Limpiar votos</button>` : ""}
+        </div>
+        <div class="tally-grid">
+          ${entries.map((p) => `
+            <button type="button" class="tally-chip ${maxVotes > 0 && p.votes === maxVotes ? "leading" : ""}" onclick="COPA.Extras.addTallyVote('${p.id}')">
+              <span class="tally-chip-left">
+                <img class="avatar-sm" style="width:24px;height:24px;" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.short}">
+                <span class="tally-chip-name">${p.name}</span>
+              </span>
+              <span class="tally-count">${p.votes}</span>
+            </button>
+          `).join("")}
+        </div>
+        ${bannerHtml}
+      </div>
+    `;
   }
 
   function unlockSecretosHost() {
@@ -357,18 +442,16 @@ COPA.Extras = (() => {
   function setPartySubMode(mode) {
     partySubMode = mode;
     vaultRevealed = false;
+    resetTally();
     resetStopwatch();
     COPA.Audio.playSfx("click");
     renderSecretosHost();
   }
 
-  function setProbableAwardTarget(id) {
-    probableAwardTarget = id;
-  }
-
   function moveProbable(delta) {
     ensurePartyDecks();
     probableIdx = (probableIdx + delta + probableDeck.length) % probableDeck.length;
+    resetTally();
     resetStopwatch();
     COPA.Audio.playSfx("click");
     renderSecretosHost();
@@ -377,6 +460,7 @@ COPA.Extras = (() => {
   function shuffleProbable() {
     probableDeck = COPA.Net.seededShuffle(COPA.CONTENT.mostLikely, `PROB::${Date.now()}`);
     probableIdx = 0;
+    resetTally();
     resetStopwatch();
     COPA.Audio.playSfx("dice");
     renderSecretosHost();
@@ -386,6 +470,7 @@ COPA.Extras = (() => {
     ensurePartyDecks();
     vaultIdx = (vaultIdx + delta + vaultDeck.length) % vaultDeck.length;
     vaultRevealed = false;
+    resetTally();
     resetStopwatch();
     COPA.Audio.playSfx("click");
     renderSecretosHost();
@@ -395,6 +480,7 @@ COPA.Extras = (() => {
     vaultDeck = COPA.Net.seededShuffle(COPA.CONTENT.vaultSecrets, `VAULT::${Date.now()}`);
     vaultIdx = 0;
     vaultRevealed = false;
+    resetTally();
     resetStopwatch();
     COPA.Audio.playSfx("dice");
     renderSecretosHost();
@@ -429,7 +515,7 @@ COPA.Extras = (() => {
     ensurePartyDecks();
 
     const headerBar = `
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
         <div class="controls-row" style="margin:0;">
           <button class="btn btn-sm ${partySubMode === "probable" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setPartySubMode('probable')">
             🔥 ¿Quién es más probable? (${probableDeck.length})
@@ -446,27 +532,23 @@ COPA.Extras = (() => {
     if (partySubMode === "probable") {
       const q = probableDeck[probableIdx];
       el.innerHTML = `
-        <div class="card-box text-center" style="max-width:860px;margin:auto;width:100%;">
+        <div class="card-box scroll-box text-center" style="max-width:980px;margin:auto;width:100%;">
           ${headerBar}
-          <span class="pill pill-teal">PREGUNTA ${probableIdx + 1} DE ${probableDeck.length}</span>
+          <div style="overflow-y:auto;flex:1;padding-right:2px;">
+            <span class="pill pill-teal">PREGUNTA #${probableIdx + 1} DE ${probableDeck.length}</span>
 
-          <div class="secret-envelope">
-            <div style="font-size:0.85rem;color:var(--gold);font-weight:900;margin-bottom:8px;">🔥 A LA CUENTA DE 3, SEÑALEN O MUESTREN SU VOTO:</div>
-            <div class="secret-quote">${q}</div>
-          </div>
+            <div class="secret-envelope">
+              <div style="font-size:0.82rem;color:var(--gold);font-weight:900;margin-bottom:6px;">🔥 EN SU CELULAR: PONGAN PREGUNTA #${probableIdx + 1}, SELLEN SU VOTO Y MUESTREN A LA CUENTA DE 3</div>
+              <div class="secret-quote">${q}</div>
+            </div>
 
-          <div class="controls-row">
-            <select class="select-input" style="width:auto;padding:7px 12px;font-size:0.86rem;text-transform:none;" onchange="COPA.Extras.setProbableAwardTarget(this.value)">
-              ${COPA.PLAYERS_CATALOG.map((p) => `<option value="${p.id}" ${p.id === probableAwardTarget ? "selected" : ""}>${p.name}</option>`).join("")}
-            </select>
-            <button class="btn btn-sm btn-gold" onclick="COPA.Players.addPoints(COPA.Extras.getProbableAwardTarget(), 10)">🏅 +10 pts</button>
-            <button class="btn btn-sm btn-magenta" onclick="COPA.Players.addMezcal(COPA.Extras.getProbableAwardTarget(), 1)">🥃 +1 Mezcal al votado</button>
-          </div>
+            ${renderTallyBoardHtml()}
 
-          <div class="controls-row mt-12">
-            <button class="btn btn-outline" onclick="COPA.Extras.moveProbable(-1)">◀ Anterior</button>
-            <button class="btn btn-outline" onclick="COPA.Extras.shuffleProbable()">🔀 Barajar</button>
-            <button class="btn btn-gold" onclick="COPA.Extras.moveProbable(1)">Siguiente Pregunta ▶</button>
+            <div class="controls-row">
+              <button class="btn btn-outline" onclick="COPA.Extras.moveProbable(-1)">◀ Anterior</button>
+              <button class="btn btn-outline" onclick="COPA.Extras.shuffleProbable()">🔀 Barajar</button>
+              <button class="btn btn-gold" onclick="COPA.Extras.moveProbable(1)">Siguiente Pregunta ▶</button>
+            </div>
           </div>
         </div>
       `;
@@ -478,53 +560,88 @@ COPA.Extras = (() => {
     const mappedPlayer = item.playerId ? COPA.Players.getById(item.playerId) : null;
 
     el.innerHTML = `
-      <div class="card-box text-center" style="max-width:860px;margin:auto;width:100%;">
+      <div class="card-box scroll-box text-center" style="max-width:980px;margin:auto;width:100%;">
         ${headerBar}
-        <span class="pill pill-gold">${item.cat} • #${vaultIdx + 1} DE ${vaultDeck.length}</span>
+        <div style="overflow-y:auto;flex:1;padding-right:2px;">
+          <span class="pill pill-gold">${item.cat} • #${vaultIdx + 1} DE ${vaultDeck.length}</span>
 
-        <div class="secret-envelope">
-          <div style="font-size:0.82rem;color:var(--gold);font-weight:900;margin-bottom:8px;">¿QUIÉN DE LA FAMILIA ESCRIBIÓ ESTO?</div>
-          <div class="secret-quote">“${item.text}”</div>
-        </div>
-
-        ${vaultRevealed ? `
-          <div style="display:flex;align-items:center;justify-content:center;gap:12px;background:rgba(0,184,148,0.18);border:2px solid var(--teal);border-radius:14px;padding:12px;margin:10px auto;max-width:460px;">
-            ${mappedPlayer ? `<img class="avatar-sm" style="width:50px;height:50px;" src="${COPA.cardImgSrc(mappedPlayer.cardId)}" onerror="COPA.handleCardImgError(this, ${mappedPlayer.cardId})" alt="${item.author}">` : `<span style="font-size:2rem;">🎭</span>`}
-            <div style="text-align:left;">
-              <div style="font-size:0.78rem;color:var(--teal);font-weight:800;">¡FUE...!</div>
-              <strong style="font-size:1.3rem;color:var(--gold);">${item.author}</strong>
-            </div>
+          <div class="secret-envelope">
+            <div style="font-size:0.8rem;color:var(--gold);font-weight:900;margin-bottom:6px;">¿QUIÉN DE LA FAMILIA ESCRIBIÓ ESTO?</div>
+            <div class="secret-quote">“${item.text}”</div>
           </div>
-          ${mappedPlayer ? `
-            <div class="controls-row">
-              <button class="btn btn-sm btn-gold" onclick="COPA.Players.addPoints('${mappedPlayer.id}', 15)">🏆 +15 pts a ${item.author} (nadie le atinó)</button>
-              <button class="btn btn-sm btn-magenta" onclick="COPA.Players.addMezcal('${mappedPlayer.id}', 1)">🥃 +1 Mezcal (lo cacharon)</button>
-            </div>
-          ` : ""}
-        ` : `
-          <button class="btn btn-gold btn-lg" style="max-width:340px;" onclick="COPA.Extras.revealVaultAuthor()">
-            🎯 Revelar de quién es
-          </button>
-        `}
 
-        <div class="controls-row mt-12">
-          <button class="btn btn-outline" onclick="COPA.Extras.moveVault(-1)">◀ Anterior</button>
-          <button class="btn btn-outline" onclick="COPA.Extras.shuffleVault()">🔀 Barajar</button>
-          <button class="btn btn-magenta" onclick="COPA.Extras.moveVault(1)">Siguiente Secreto ▶</button>
+          ${vaultRevealed ? `
+            <div style="display:flex;align-items:center;justify-content:center;gap:12px;background:rgba(0,184,148,0.18);border:2px solid var(--teal);border-radius:14px;padding:10px;margin:8px auto;max-width:460px;">
+              ${mappedPlayer ? `<img class="avatar-sm" style="width:46px;height:46px;" src="${COPA.cardImgSrc(mappedPlayer.cardId)}" onerror="COPA.handleCardImgError(this, ${mappedPlayer.cardId})" alt="${item.author}">` : `<span style="font-size:2rem;">🎭</span>`}
+              <div style="text-align:left;">
+                <div style="font-size:0.76rem;color:var(--teal);font-weight:800;">¡EL AUTOR FUE...!</div>
+                <strong style="font-size:1.25rem;color:var(--gold);">${item.author}</strong>
+              </div>
+            </div>
+            ${mappedPlayer ? `
+              <div class="controls-row">
+                <button class="btn btn-sm btn-gold" onclick="COPA.Players.addPoints('${mappedPlayer.id}', 15)">🏆 +15 pts a ${item.author} (nadie le atinó)</button>
+                <button class="btn btn-sm btn-magenta" onclick="COPA.Players.addMezcal('${mappedPlayer.id}', 1)">🥃 +1 Mezcal (lo cacharon)</button>
+              </div>
+            ` : ""}
+          ` : `
+            ${renderTallyBoardHtml()}
+            <div class="controls-row">
+              <button class="btn btn-gold" onclick="COPA.Extras.revealVaultAuthor()">🎯 Revelar de quién es</button>
+            </div>
+          `}
+
+          <div class="controls-row mt-12">
+            <button class="btn btn-outline" onclick="COPA.Extras.moveVault(-1)">◀ Anterior</button>
+            <button class="btn btn-outline" onclick="COPA.Extras.shuffleVault()">🔀 Barajar</button>
+            <button class="btn btn-magenta" onclick="COPA.Extras.moveVault(1)">Siguiente Secreto ▶</button>
+          </div>
         </div>
       </div>
     `;
   }
 
-  // ---- CELULAR: PALETA DE VOTO LIMPIA PARA PROBABLE / SECRETOS ----
+  // ---- CELULAR: VOTO SELLADO PERMANENTE POR PREGUNTA (SIN CAMBIOS) ----
+  function getVoteStorageKey() {
+    const player = COPA.App.getCurrentPlayer();
+    const pid = player ? player.id : "anon";
+    return `copa_locked_votes_2026_${COPA.App.getRoom()}_${pid}`;
+  }
+
+  function loadLockedVotes() {
+    try {
+      return JSON.parse(localStorage.getItem(getVoteStorageKey()) || "{}");
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveLockedVote(roundNum, targetId) {
+    const votes = loadLockedVotes();
+    if (votes[roundNum]) return; // Ya está sellado, nunca sobrescribe
+    votes[roundNum] = {
+      targetId,
+      time: new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    };
+    try {
+      localStorage.setItem(getVoteStorageKey(), JSON.stringify(votes));
+    } catch (_) {}
+  }
+
   function pickMobileVote(playerId) {
-    mobileVotePickId = playerId;
-    COPA.Audio.playSfx("bean");
+    const votes = loadLockedVotes();
+    if (votes[mobileVoteRound]) return; // Bloqueado
+    const target = COPA.Players.getById(playerId);
+    if (!confirm(`¿Sellar tu voto por ${target.name} para la Pregunta #${mobileVoteRound}?\n\nUna vez sellado NO podrás cambiarlo.`)) {
+      return;
+    }
+    saveLockedVote(mobileVoteRound, playerId);
+    COPA.Audio.playSfx("unlock");
     renderSecretosMobile();
   }
 
-  function clearMobileVote() {
-    mobileVotePickId = "";
+  function changeMobileVoteRound(delta) {
+    mobileVoteRound = Math.max(1, mobileVoteRound + delta);
     COPA.Audio.playSfx("click");
     renderSecretosMobile();
   }
@@ -546,15 +663,22 @@ COPA.Extras = (() => {
       return;
     }
 
-    if (mobileVotePickId) {
-      const picked = COPA.Players.getById(mobileVotePickId);
+    const votes = loadLockedVotes();
+    const locked = votes[mobileVoteRound];
+
+    if (locked) {
+      const picked = COPA.Players.getById(locked.targetId);
       el.innerHTML = `
         <div class="vote-paddle-big">
-          <span class="badge-festive">🗳️ MI VOTO ES PARA...</span>
+          <span class="badge-festive">🗳️ PREGUNTA #${mobileVoteRound} • VOTO SELLADO</span>
           <img src="${COPA.cardImgSrc(picked.cardId)}" onerror="COPA.handleCardImgError(this, ${picked.cardId})" alt="${picked.name}">
-          <h2 style="color:var(--gold);font-size:1.5rem;margin-bottom:8px;">${picked.name}</h2>
-          <p class="subtitle-sm">Voltea tu celular hacia la mesa a la cuenta de 3.</p>
-          <button class="btn btn-outline btn-lg" onclick="COPA.Extras.clearMobileVote()">🔄 Cambiar mi voto</button>
+          <h2 style="color:var(--gold);font-size:1.55rem;margin-bottom:6px;">${picked.name}</h2>
+          <div class="vote-lock-stamp">🔒 Bloqueado a las ${locked.time} • Sin cambios</div>
+          <p class="subtitle-sm">Voltea tu pantalla hacia la mesa a la cuenta de 3.</p>
+          <div class="controls-row">
+            ${mobileVoteRound > 1 ? `<button class="btn btn-sm btn-outline" onclick="COPA.Extras.changeMobileVoteRound(-1)">◀ #${mobileVoteRound - 1}</button>` : ""}
+            <button class="btn btn-gold" onclick="COPA.Extras.changeMobileVoteRound(1)">Siguiente Pregunta (#${mobileVoteRound + 1}) ▶</button>
+          </div>
         </div>
       `;
       return;
@@ -563,8 +687,12 @@ COPA.Extras = (() => {
     el.innerHTML = `
       <div>
         <div class="text-center" style="margin-bottom:8px;">
-          <span class="badge-festive" style="margin-bottom:4px;">🔥 ¿QUIÉN ES MÁS PROBABLE? / SECRETOS</span>
-          <p class="subtitle-sm" style="margin-bottom:0;">Toca al sospechoso para levantar tu voto en pantalla:</p>
+          <div class="controls-row" style="margin-bottom:6px;">
+            <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileVoteRound(-1)" ${mobileVoteRound <= 1 ? "disabled" : ""}>◀</button>
+            <span class="pill pill-gold">PREGUNTA #${mobileVoteRound}</span>
+            <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileVoteRound(1)">▶</button>
+          </div>
+          <p class="subtitle-sm" style="margin-bottom:0;">Toca al culpable para <strong>sellar tu voto</strong> (no se puede cambiar):</p>
         </div>
         <div class="player-select-grid">
           ${COPA.PLAYERS_CATALOG.map((p) => `
@@ -662,6 +790,7 @@ COPA.Extras = (() => {
     toggleStopwatch,
     resetStopwatch,
     setVarPlayer,
+    setVarBoardSlot,
     setVarMode,
     renderVar,
     unlockImpostorHost,
@@ -674,8 +803,8 @@ COPA.Extras = (() => {
     renderImpostorMobile,
     unlockSecretosHost,
     setPartySubMode,
-    setProbableAwardTarget,
-    getProbableAwardTarget: () => probableAwardTarget,
+    addTallyVote,
+    clearTallyVotes,
     moveProbable,
     shuffleProbable,
     moveVault,
@@ -683,7 +812,7 @@ COPA.Extras = (() => {
     revealVaultAuthor,
     renderSecretosHost,
     pickMobileVote,
-    clearMobileVote,
+    changeMobileVoteRound,
     renderSecretosMobile,
     unlockCeremoniaHost,
     launchConfetti,
