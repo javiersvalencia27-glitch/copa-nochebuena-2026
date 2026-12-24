@@ -3,10 +3,20 @@ window.COPA = window.COPA || {};
 COPA.App = (() => {
   let roomCode = COPA.CONFIG.DEFAULT_ROOM;
   let currentPlayer = null;
+  let activeHostTab = "loteria";
+  let pinExpected = COPA.CONFIG.HOST_PIN;
   let pinCallback = null;
+
+  const mobileUnlocked = {
+    loteria: true,
+    serpientes: false,
+    impostor: false,
+    secretos: false,
+  };
 
   function getRoom() { return roomCode; }
   function getCurrentPlayer() { return currentPlayer; }
+  function isMobileGameUnlocked(key) { return !!mobileUnlocked[key]; }
 
   function showView(viewId) {
     ["view-landing", "view-host", "view-mobile"].forEach((id) => {
@@ -14,8 +24,8 @@ COPA.App = (() => {
     });
   }
 
-  // ---- MODAL PIN (2412) ----
-  function askPin(title, subtitle, onSuccess) {
+  function askCode(title, subtitle, expectedCode, onSuccess) {
+    pinExpected = String(expectedCode);
     pinCallback = onSuccess;
     document.getElementById("pin-title").textContent = title;
     document.getElementById("pin-subtitle").textContent = subtitle;
@@ -33,7 +43,7 @@ COPA.App = (() => {
 
   function submitPin() {
     const val = document.getElementById("pin-input").value.trim();
-    if (val === COPA.CONFIG.HOST_PIN) {
+    if (val === pinExpected || val === COPA.CONFIG.HOST_PIN) {
       const cb = pinCallback;
       closePinModal();
       COPA.Audio.playSfx("unlock");
@@ -45,14 +55,32 @@ COPA.App = (() => {
   }
 
   // ---- MODO HOST (TV) ----
+  function refreshHostNavLocks() {
+    const map = [
+      ["serpientes", "nav-serpientes", "🐍 Serpientes 6×6",     "🔒 Serpientes 6×6"],
+      ["impostor",   "nav-impostor",   "🕵️ Impostor",           "🔒 Impostor"],
+      ["secretos",   "nav-secretos",   "🔥 Probable / Secretos", "🔒 Probable / Secretos"],
+      ["ceremonia",  "nav-ceremonia",  "👑 Ceremonia",          "🔒 Ceremonia"],
+    ];
+    map.forEach(([key, id, openTxt, lockTxt]) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const open = COPA.Players.isGameUnlocked(key);
+      btn.textContent = open ? openTxt : lockTxt;
+      btn.classList.toggle("locked-tab", !open);
+    });
+  }
+
   function enterHostMode(room) {
     roomCode = (room || COPA.CONFIG.DEFAULT_ROOM).toUpperCase().replace(/[^A-Z0-9]/g, "") || COPA.CONFIG.DEFAULT_ROOM;
     COPA.Players.init(roomCode);
     document.getElementById("host-room-code").textContent = roomCode;
     showView("view-host");
+    refreshHostNavLocks();
     COPA.Loteria.renderHost();
     COPA.Serpientes.renderHost();
     COPA.Extras.renderImpostorHost();
+    COPA.Extras.renderSecretosHost();
     COPA.Players.renderScoreboard();
     COPA.Players.renderMezcalimetro();
     COPA.Extras.renderVar();
@@ -61,6 +89,7 @@ COPA.App = (() => {
   }
 
   function openHostTab(tabName) {
+    activeHostTab = tabName;
     document.querySelectorAll("#host-nav .nav-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.tab === tabName);
     });
@@ -68,21 +97,54 @@ COPA.App = (() => {
       p.classList.toggle("active", p.id === `tab-${tabName}`);
     });
     if (tabName === "var") COPA.Extras.renderVar();
+    if (tabName === "secretos") COPA.Extras.renderSecretosHost();
     if (tabName === "ceremonia") COPA.Extras.renderCeremonia();
   }
 
   function openQrModal() {
-    const url = COPA.Net.getJoinUrl(roomCode);
+    const autoUnlock = ["serpientes", "impostor", "secretos"].includes(activeHostTab) ? activeHostTab : "";
+    const url = COPA.Net.getJoinUrl(roomCode, autoUnlock);
     document.getElementById("qr-room-label").textContent = roomCode;
+    document.getElementById("qr-hint").textContent = autoUnlock
+      ? `Este QR ya desbloquea automáticamente: ${autoUnlock.toUpperCase()}`
+      : "QR de entrada general (Lotería activa)";
     document.getElementById("qr-url-text").value = url;
     document.getElementById("qr-img").src =
       `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(url)}`;
     document.getElementById("modal-qr").classList.remove("hidden");
   }
 
-  // ---- MODO JUGADOR (CELULAR PURO) ----
-  function enterMobileMode(room) {
+  // ---- MODO CELULAR ----
+  function refreshMobileNavLocks() {
+    const bD = document.getElementById("mnav-dado");
+    const bI = document.getElementById("mnav-impostor");
+    const bS = document.getElementById("mnav-secretos");
+    if (bD) bD.textContent = mobileUnlocked.serpientes ? "🎲 Dado" : "🔒 Dado";
+    if (bI) bI.textContent = mobileUnlocked.impostor ? "🕵️ Rol" : "🔒 Rol";
+    if (bS) bS.textContent = mobileUnlocked.secretos ? "🗳️ Votar" : "🔒 Votar";
+  }
+
+  function promptMobileUnlock(gameKey) {
+    const code = COPA.CONFIG.UNLOCK_CODES[gameKey] || COPA.CONFIG.HOST_PIN;
+    const labels = {
+      serpientes: "Serpientes 6×6 (Dado)",
+      impostor: "El Impostor",
+      secretos: "¿Quién es más probable? / Secretos",
+    };
+    askCode(`Desbloquear ${labels[gameKey] || gameKey}`, "Escribe el código que Javi dictó en la TV", code, () => {
+      mobileUnlocked[gameKey] = true;
+      refreshMobileNavLocks();
+      if (gameKey === "serpientes") COPA.Serpientes.renderMobile();
+      if (gameKey === "impostor") COPA.Extras.renderImpostorMobile();
+      if (gameKey === "secretos") COPA.Extras.renderSecretosMobile();
+    });
+  }
+
+  function enterMobileMode(room, autoUnlock = "") {
     roomCode = (room || COPA.CONFIG.DEFAULT_ROOM).toUpperCase().replace(/[^A-Z0-9]/g, "") || COPA.CONFIG.DEFAULT_ROOM;
+    if (["serpientes", "impostor", "secretos"].includes(autoUnlock)) {
+      mobileUnlocked[autoUnlock] = true;
+    }
     document.getElementById("mobile-room-badge").textContent = `Sala: ${roomCode}`;
     showView("view-mobile");
     renderMobilePlayerGrid();
@@ -105,18 +167,25 @@ COPA.App = (() => {
     const player = COPA.Players.getById(playerId);
     const activate = () => {
       currentPlayer = player;
+      if (player.locked) {
+        mobileUnlocked.serpientes = true;
+        mobileUnlocked.impostor = true;
+        mobileUnlocked.secretos = true;
+      }
       document.getElementById("mobile-player-badge").textContent = `🎮 ${player.name}`;
       document.getElementById("btn-change-player").classList.remove("hidden");
       document.getElementById("mobile-select-screen").classList.add("hidden");
       document.getElementById("mobile-controller-screen").classList.remove("hidden");
+      refreshMobileNavLocks();
       COPA.Loteria.renderMobile();
       COPA.Serpientes.renderMobile();
       COPA.Extras.renderImpostorMobile();
+      COPA.Extras.renderSecretosMobile();
       openMobileTab("m-loteria");
     };
 
     if (player.locked) {
-      askPin("Personaje Protegido 🔒", "Ingresa el PIN para jugar como Javier", activate);
+      askCode("Personaje Protegido 🔒", "Ingresa el PIN de Javi", COPA.CONFIG.HOST_PIN, activate);
     } else {
       COPA.Audio.playSfx("click");
       activate();
@@ -137,9 +206,11 @@ COPA.App = (() => {
     document.querySelectorAll(".mtab-panel").forEach((p) => {
       p.classList.toggle("active", p.id === `mtab-${mtab.replace("m-", "")}`);
     });
+    if (mtab === "m-dado") COPA.Serpientes.renderMobile();
+    if (mtab === "m-impostor") COPA.Extras.renderImpostorMobile();
+    if (mtab === "m-secretos") COPA.Extras.renderSecretosMobile();
   }
 
-  // ---- MODAL DE EVENTOS ----
   function openEventModal({ eventKey, badge, title, desc, actions = [] }) {
     const ev = eventKey ? COPA.EVENTS[eventKey] : null;
     document.getElementById("event-badge").textContent = badge || (ev ? ev.badge : "EVENTO");
@@ -148,7 +219,7 @@ COPA.App = (() => {
 
     const imgEl = document.getElementById("event-img");
     if (ev && ev.img) {
-      imgEl.src = `${COPA.CONFIG.EVENTS_PATH}${ev.img}`;
+      imgEl.src = COPA.eventImgSrc(eventKey);
       imgEl.classList.remove("hidden");
       imgEl.onerror = () => imgEl.classList.add("hidden");
     } else {
@@ -172,17 +243,16 @@ COPA.App = (() => {
     document.getElementById("modal-event").classList.add("hidden");
   }
 
-  // ---- ARRANQUE ----
   function updateMuteButtons() {
     const m = COPA.Audio.isMuted();
-    document.getElementById("btn-mute-host").textContent = m ? "🔇 Silencio" : "🔊 Audio ON";
+    document.getElementById("btn-mute-host").textContent = m ? "🔇 Silencio" : "🔊 Audio";
     document.getElementById("btn-mute-mobile").textContent = m ? "🔇" : "🔊";
   }
 
   function bindEvents() {
     document.getElementById("btn-enter-host").onclick = () => {
       const room = document.getElementById("landing-room-input").value;
-      askPin("Modo Anfitrión (TV)", "Solo Javi puede abrir el panel oficial", () => enterHostMode(room));
+      askCode("Modo Anfitrión (TV)", "Ingresa el PIN oficial de Javi", COPA.CONFIG.HOST_PIN, () => enterHostMode(room));
     };
     document.getElementById("btn-enter-mobile").onclick = () => {
       const room = document.getElementById("landing-room-input").value;
@@ -202,6 +272,20 @@ COPA.App = (() => {
       b.onclick = () => { COPA.Audio.playSfx("click"); openMobileTab(b.dataset.mtab); };
     });
 
+    document.getElementById("btn-fullscreen").onclick = () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    };
+
+    document.getElementById("btn-tv-focus").onclick = () => {
+      document.body.classList.toggle("tv-focus");
+      const on = document.body.classList.contains("tv-focus");
+      document.getElementById("btn-tv-focus").textContent = on ? "☰ Menú" : "🖥️ Foco";
+    };
+
     document.getElementById("btn-show-qr").onclick = openQrModal;
     document.getElementById("qr-close").onclick = () => document.getElementById("modal-qr").classList.add("hidden");
     document.getElementById("qr-copy-btn").onclick = () => {
@@ -218,6 +302,7 @@ COPA.App = (() => {
       if (next && next.trim()) enterHostMode(next.trim());
     };
     document.getElementById("btn-exit-host").onclick = () => {
+      document.body.classList.remove("tv-focus");
       COPA.Audio.stopCard();
       showView("view-landing");
     };
@@ -230,10 +315,10 @@ COPA.App = (() => {
 
   function init() {
     bindEvents();
-    const { sala, rol } = COPA.Net.getUrlParams();
+    const { sala, rol, unlock } = COPA.Net.getUrlParams();
     document.getElementById("landing-room-input").value = sala;
     if (rol === "jugador") {
-      enterMobileMode(sala);
+      enterMobileMode(sala, unlock);
     } else {
       showView("view-landing");
     }
@@ -244,6 +329,9 @@ COPA.App = (() => {
   return {
     getRoom,
     getCurrentPlayer,
+    isMobileGameUnlocked,
+    promptMobileUnlock,
+    refreshHostNavLocks,
     openHostTab,
     selectMobilePlayer,
     openEventModal,
