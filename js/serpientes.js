@@ -13,7 +13,7 @@ COPA.Serpientes = (() => {
   };
   const DICE_GLYPHS = ["🎲", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
 
-  let lastLog = "Tablero rápido 6×6 (36 casillas). Toca [1..6] según el dado o tira en TV.";
+  let lastLog = "Tablero rápido 6×6 (36 casillas). Sortea el orden o usa ▲/▼ y toca [1..6] para avanzar.";
 
   let rollCount = 0;
   let lastRoll = null;
@@ -95,6 +95,43 @@ COPA.Serpientes = (() => {
     return `<svg class="board-svg-overlay" viewBox="0 0 600 600" preserveAspectRatio="none">${parts.join("")}</svg>`;
   }
 
+  // ---- ORDEN DE TURNOS (ALEATORIO O MANUAL ▲ / ▼) ----
+  function getTurnOrder() {
+    const st = COPA.Players.getState();
+    const allIds = COPA.PLAYERS_CATALOG.map((p) => p.id);
+    if (
+      !Array.isArray(st.turnOrder) ||
+      st.turnOrder.length !== allIds.length ||
+      !allIds.every((id) => st.turnOrder.includes(id))
+    ) {
+      st.turnOrder = allIds.slice();
+      COPA.Players.persist();
+    }
+    return st.turnOrder;
+  }
+
+  function shuffleTurnOrder() {
+    const st = COPA.Players.getState();
+    const ids = COPA.PLAYERS_CATALOG.map((p) => p.id);
+    st.turnOrder = COPA.Net.seededShuffle(ids, `TURN_ORDER::${Date.now()}::${Math.random()}`);
+    st.turnIndex = 0;
+    COPA.Players.persist();
+    COPA.Audio.playSfx("dice");
+    const first = COPA.Players.getById(st.turnOrder[0]);
+    lastLog = `🔀 ¡Orden sorteado al azar! Abre el juego: ${first.name}.`;
+    renderHost();
+  }
+
+  function moveTurnOrder(idx, delta) {
+    const order = getTurnOrder();
+    const next = idx + delta;
+    if (next < 0 || next >= order.length) return;
+    [order[idx], order[next]] = [order[next], order[idx]];
+    COPA.Players.persist();
+    COPA.Audio.playSfx("click");
+    renderHost();
+  }
+
   function unlockFromHost() {
     COPA.Players.setGameUnlocked("serpientes", true);
     COPA.Audio.playSfx("unlock");
@@ -116,7 +153,9 @@ COPA.Serpientes = (() => {
 
   function moveCurrent(steps) {
     const st = COPA.Players.getState();
-    const player = COPA.PLAYERS_CATALOG[st.turnIndex] || COPA.PLAYERS_CATALOG[0];
+    const orderIds = getTurnOrder();
+    const activeId = orderIds[st.turnIndex % orderIds.length];
+    const player = COPA.Players.getById(activeId);
     const from = st.players[player.id].pos;
     let to = Math.min(GOAL, from + steps);
 
@@ -235,10 +274,38 @@ COPA.Serpientes = (() => {
       COPA.App.openEventModal({
         eventKey: "quiz",
         title: `🧠 Quiz para ${player.name}`,
-        desc: `<strong>${item.q}</strong><br><br><small style="color:var(--gold);">Respuesta: ${item.a}</small>`,
+        desc: `
+          <strong style="font-size:1.1rem;">${item.q}</strong>
+          <div id="quiz-answer-box" class="hidden" style="margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(255,202,58,0.16);border:1px solid var(--gold);color:var(--gold);font-weight:900;">
+            💡 Respuesta: ${item.a}
+          </div>
+        `,
         actions: [
-          { label: "✅ Correcta (+15 pts)", cls: "btn-teal", onClick: () => { COPA.Players.addPoints(player.id, 15); COPA.App.closeEventModal(); } },
-          { label: "❌ Falló (+1 Mezcal)", cls: "btn-danger", onClick: () => { COPA.Players.addMezcal(player.id, 1); COPA.App.closeEventModal(); } },
+          {
+            label: "👁️ Liberar Respuesta",
+            cls: "btn-gold",
+            onClick: () => {
+              const box = document.getElementById("quiz-answer-box");
+              if (box) box.classList.remove("hidden");
+              COPA.Audio.playSfx("unlock");
+            },
+          },
+          {
+            label: "✅ Correcta (+15 pts)",
+            cls: "btn-teal",
+            onClick: () => {
+              COPA.Players.addPoints(player.id, 15);
+              COPA.App.closeEventModal();
+            },
+          },
+          {
+            label: "❌ Falló (+1 Mezcal)",
+            cls: "btn-danger",
+            onClick: () => {
+              COPA.Players.addMezcal(player.id, 1);
+              COPA.App.closeEventModal();
+            },
+          },
         ],
       });
     }
@@ -246,7 +313,8 @@ COPA.Serpientes = (() => {
 
   function advanceTurn() {
     const st = COPA.Players.getState();
-    st.turnIndex = (st.turnIndex + 1) % COPA.PLAYERS_CATALOG.length;
+    const orderIds = getTurnOrder();
+    st.turnIndex = (st.turnIndex + 1) % orderIds.length;
     COPA.Players.persist();
   }
 
@@ -276,7 +344,9 @@ COPA.Serpientes = (() => {
     }
 
     const st = COPA.Players.getState();
-    const activePlayer = COPA.PLAYERS_CATALOG[st.turnIndex] || COPA.PLAYERS_CATALOG[0];
+    const orderIds = getTurnOrder();
+    const activeIdx = st.turnIndex % orderIds.length;
+    const activePlayer = COPA.Players.getById(orderIds[activeIdx]);
     const order = buildBoardCellsOrder();
 
     const cellHtml = order.map((num) => {
@@ -337,9 +407,12 @@ COPA.Serpientes = (() => {
         </div>
 
         <div class="card-box side-panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span class="badge-festive" style="margin:0;">🔑 Cód. Cel: ${COPA.CONFIG.UNLOCK_CODES.serpientes}</span>
-            <button class="btn btn-xs btn-danger" onclick="COPA.Serpientes.resetBoard()">Reiniciar</button>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:6px;flex-wrap:wrap;">
+            <span class="badge-festive" style="margin:0;">🔑 Cód: ${COPA.CONFIG.UNLOCK_CODES.serpientes}</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-xs btn-teal" onclick="COPA.Serpientes.shuffleTurnOrder()" title="Sortear orden de turnos al azar">🔀 Orden al Azar</button>
+              <button class="btn btn-xs btn-danger" onclick="COPA.Serpientes.resetBoard()">Reiniciar</button>
+            </div>
           </div>
 
           <div style="display:flex;align-items:center;gap:9px;background:rgba(255,202,58,0.16);padding:8px 10px;border-radius:11px;border:1px solid var(--gold);">
@@ -361,15 +434,23 @@ COPA.Serpientes = (() => {
           </button>
 
           <div class="turn-list">
-            ${COPA.PLAYERS_CATALOG.map((p, i) => `
-              <div class="turn-row ${i === st.turnIndex ? "active-turn" : ""}" onclick="COPA.Serpientes.selectTurn(${i})">
-                <div class="turn-info">
-                  <img class="avatar-sm" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
-                  <span>${p.name}</span>
+            ${orderIds.map((pid, i) => {
+              const p = COPA.Players.getById(pid);
+              return `
+                <div class="turn-row ${i === activeIdx ? "active-turn" : ""}" onclick="COPA.Serpientes.selectTurn(${i})">
+                  <div class="turn-info" style="min-width:0;">
+                    <span style="font-size:0.72rem;color:var(--gold);font-weight:900;width:16px;">${i + 1}.</span>
+                    <img class="avatar-sm" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                    <button type="button" class="turn-move-btn" ${i === 0 ? "disabled" : ""} onclick="event.stopPropagation();COPA.Serpientes.moveTurnOrder(${i}, -1)" title="Subir turno">▲</button>
+                    <button type="button" class="turn-move-btn" ${i === orderIds.length - 1 ? "disabled" : ""} onclick="event.stopPropagation();COPA.Serpientes.moveTurnOrder(${i}, 1)" title="Bajar turno">▼</button>
+                    <span class="pill pill-dark">#${st.players[p.id].pos}</span>
+                  </div>
                 </div>
-                <span class="pill pill-dark">#${st.players[p.id].pos}</span>
-              </div>
-            `).join("")}
+              `;
+            }).join("")}
           </div>
         </div>
       </div>
@@ -489,6 +570,8 @@ COPA.Serpientes = (() => {
   }
 
   return {
+    shuffleTurnOrder,
+    moveTurnOrder,
     unlockFromHost,
     selectTurn,
     moveCurrent,
