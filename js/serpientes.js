@@ -2,8 +2,9 @@ window.COPA = window.COPA || {};
 
 COPA.Serpientes = (() => {
   const GOAL = 36;
-  const LADDERS = { 3: 11, 9: 19, 16: 26, 23: 31 };
-  const SNAKES = { 14: 8, 24: 17, 33: 27 };
+  // Conexiones limpias sin cruces desordenados en el tablero 6x6
+  const LADDERS = { 3: 11, 9: 19, 16: 26, 23: 34 };
+  const SNAKES = { 18: 8, 24: 14, 33: 27 };
   const SPECIALS = {
     5: "mezcal", 21: "mezcal", 30: "mezcal",
     12: "piso_roto", 28: "piso_roto",
@@ -24,7 +25,6 @@ COPA.Serpientes = (() => {
   let lockTimer = null;
 
   function buildBoardCellsOrder() {
-    // 6 filas en zig-zag (36 arriba-izq, 1 abajo-izq)
     const order = [];
     for (let row = 5; row >= 0; row--) {
       const start = row * 6 + 1;
@@ -34,6 +34,71 @@ COPA.Serpientes = (() => {
       order.push(...rowNums);
     }
     return order;
+  }
+
+  function cellCenter600(order, num) {
+    const idx = order.indexOf(num);
+    const col = idx % 6;
+    const row = Math.floor(idx / 6);
+    return { x: col * 100 + 50, y: row * 100 + 50 };
+  }
+
+  function renderBoardOverlaySvg(order) {
+    const parts = [];
+
+    // Escaleras realistas (dos rieles + peldaños)
+    Object.entries(LADDERS).forEach(([fromStr, toStr]) => {
+      const a = cellCenter600(order, Number(fromStr));
+      const b = cellCenter600(order, Number(toStr));
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len;
+      const uy = dy / len;
+      const px = -uy * 10;
+      const py = ux * 10;
+
+      // Rieles con sombra oscura para visibilidad en TV
+      parts.push(`<line x1="${a.x + px}" y1="${a.y + py}" x2="${b.x + px}" y2="${b.y + py}" stroke="#0b1a14" stroke-width="7" stroke-linecap="round" opacity="0.65"/>`);
+      parts.push(`<line x1="${a.x - px}" y1="${a.y - py}" x2="${b.x - px}" y2="${b.y - py}" stroke="#0b1a14" stroke-width="7" stroke-linecap="round" opacity="0.65"/>`);
+      parts.push(`<line x1="${a.x + px}" y1="${a.y + py}" x2="${b.x + px}" y2="${b.y + py}" stroke="#5ef2c2" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`);
+      parts.push(`<line x1="${a.x - px}" y1="${a.y - py}" x2="${b.x - px}" y2="${b.y - py}" stroke="#5ef2c2" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`);
+
+      const steps = Math.max(4, Math.floor(len / 24));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const cx = a.x + dx * t;
+        const cy = a.y + dy * t;
+        parts.push(`<line x1="${cx + px}" y1="${cy + py}" x2="${cx - px}" y2="${cy - py}" stroke="#ffca3a" stroke-width="3.5" stroke-linecap="round" opacity="0.95"/>`);
+      }
+    });
+
+    // Serpientes onduladas con cabeza y ojitos
+    Object.entries(SNAKES).forEach(([fromStr, toStr]) => {
+      const a = cellCenter600(order, Number(fromStr)); // Cabeza (arriba)
+      const b = cellCenter600(order, Number(toStr));   // Cola (abajo)
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const px = (-dy / len) * 24;
+      const py = (dx / len) * 24;
+
+      const c1x = a.x + dx * 0.33 + px;
+      const c1y = a.y + dy * 0.33 + py;
+      const c2x = a.x + dx * 0.66 - px;
+      const c2y = a.y + dy * 0.66 - py;
+      const d = `M ${a.x} ${a.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.x} ${b.y}`;
+
+      parts.push(`<path d="${d}" fill="none" stroke="#22060c" stroke-width="11" stroke-linecap="round" opacity="0.65"/>`);
+      parts.push(`<path d="${d}" fill="none" stroke="#ff4d6d" stroke-width="7" stroke-linecap="round" opacity="0.92"/>`);
+      parts.push(`<path d="${d}" fill="none" stroke="#ffca3a" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round" opacity="0.95"/>`);
+      // Cabeza en casilla de origen
+      parts.push(`<circle cx="${a.x}" cy="${a.y}" r="8.5" fill="#e63946" stroke="#fff" stroke-width="2"/>`);
+      parts.push(`<circle cx="${a.x - 2.6}" cy="${a.y - 1.5}" r="1.8" fill="#fff"/>`);
+      parts.push(`<circle cx="${a.x + 2.6}" cy="${a.y - 1.5}" r="1.8" fill="#fff"/>`);
+    });
+
+    return `<svg class="board-svg-overlay" viewBox="0 0 600 600" preserveAspectRatio="none">${parts.join("")}</svg>`;
   }
 
   function unlockFromHost() {
@@ -133,10 +198,10 @@ COPA.Serpientes = (() => {
       const back = Math.max(1, cell - 2);
       COPA.Players.setPos(player.id, back);
       COPA.Audio.playSfx("snake");
-      lastLog += ` 💥 Piso roto → baja a ${back}.`;
+      lastLog += ` 🕳️ Hoyo / Piso roto → baja a ${back}.`;
       COPA.App.openEventModal({
         eventKey: "piso_roto",
-        title: `💥 ¡Piso Roto para ${player.name}!`,
+        title: `🕳️ ¡Hoyo / Piso Roto para ${player.name}!`,
         desc: `Faltó formato 60×60. Retrocede 2 casillas hasta la <strong>${back}</strong>.`,
       });
     } else if (kind === "mezcal") {
@@ -222,22 +287,29 @@ COPA.Serpientes = (() => {
 
     const cellHtml = order.map((num) => {
       let cls = num % 2 === 0 ? "cell alt" : "cell";
-      let tag = "";
-      if (num === GOAL) { cls += " cell-meta"; tag = "👑"; }
-      else if (LADDERS[num]) { cls += " cell-ladder"; tag = `🪜${LADDERS[num]}`; }
-      else if (SNAKES[num]) { cls += " cell-snake"; tag = `🐍${SNAKES[num]}`; }
-      else if (SPECIALS[num] === "mezcal") { cls += " cell-mezcal"; tag = "🥃"; }
-      else if (SPECIALS[num] === "piso_roto") { cls += " cell-piso"; tag = "💥"; }
-      else if (SPECIALS[num] === "chascarrillo") { cls += " cell-chascarrillo"; tag = "😂"; }
-      else if (SPECIALS[num] === "reto") { cls += " cell-reto"; tag = "🔥"; }
-      else if (SPECIALS[num] === "quiz") { cls += " cell-quiz"; tag = "🧠"; }
+      let badge = "";
+      let evtKey = "";
 
+      if (num === GOAL) { cls += " cell-meta"; badge = "👑 META"; evtKey = "campeon"; }
+      else if (LADDERS[num]) { cls += " cell-ladder"; badge = `🪜→${LADDERS[num]}`; evtKey = "escalera"; }
+      else if (SNAKES[num]) { cls += " cell-snake"; badge = `🐍→${SNAKES[num]}`; evtKey = "serpiente"; }
+      else if (SPECIALS[num] === "mezcal") { cls += " cell-mezcal"; badge = "🥃 +1"; evtKey = "mezcal"; }
+      else if (SPECIALS[num] === "piso_roto") { cls += " cell-piso"; badge = "🕳️ -2"; evtKey = "piso_roto"; }
+      else if (SPECIALS[num] === "chascarrillo") { cls += " cell-chascarrillo"; badge = "😂 CHISME"; evtKey = "chascarrillo"; }
+      else if (SPECIALS[num] === "reto") { cls += " cell-reto"; badge = "🔥 RETO"; evtKey = "reto"; }
+      else if (SPECIALS[num] === "quiz") { cls += " cell-quiz"; badge = "🧠 QUIZ"; evtKey = "quiz"; }
+
+      const bgArt = evtKey
+        ? `<img class="cell-bg-art" src="${COPA.eventImgSrc(evtKey)}" onerror="this.remove()" alt="">`
+        : "";
       const here = COPA.PLAYERS_CATALOG.filter((p) => st.players[p.id].pos === num);
+
       return `
         <div class="${cls}">
-          <div style="display:flex;justify-content:space-between;">
+          ${bgArt}
+          <div class="cell-top">
             <span class="cell-num">${num}</span>
-            <span class="cell-tag">${tag}</span>
+            ${badge ? `<span class="cell-badge">${badge}</span>` : ""}
           </div>
           <div class="cell-tokens">
             ${here.map((p) => `
@@ -253,8 +325,21 @@ COPA.Serpientes = (() => {
     el.innerHTML = `
       <div class="snakes-layout">
         <div class="card-box board-card">
-          <div class="board-6x6">${cellHtml}</div>
-          <div style="margin-top:6px;font-size:0.82rem;color:var(--gold);font-weight:700;text-align:center;">${lastLog}</div>
+          <div class="board-wrap">
+            <div class="board-6x6">${cellHtml}</div>
+            ${renderBoardOverlaySvg(order)}
+          </div>
+          <div class="board-legend">
+            <span>🪜 Escalera (sube)</span>
+            <span>🐍 Serpiente (baja)</span>
+            <span>🕳️ Hoyo/Piso roto (-2)</span>
+            <span>👟 Pisotón (-1)</span>
+            <span>🥃 Mezcal</span>
+            <span>🔥 Reto</span>
+            <span>🧠 Quiz</span>
+            <span>😂 Chisme</span>
+          </div>
+          <div style="margin-top:4px;font-size:0.82rem;color:var(--gold);font-weight:700;text-align:center;">${lastLog}</div>
         </div>
 
         <div class="card-box side-panel">
@@ -420,4 +505,5 @@ COPA.Serpientes = (() => {
     rollMobileDice,
     renderMobile,
   };
+})();
 })();
