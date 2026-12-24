@@ -2,16 +2,87 @@ window.COPA = window.COPA || {};
 
 COPA.Extras = (() => {
   let varPlayerId = "p01";
-  let varMode = "llena"; // llena | linea | esquinas
+  let varMode = "llena";
   let impostorRevealed = false;
+
+  // Impostor móvil
   let mobileImpRound = 1;
+  let mobileImpCount = 1;
+
+  // Probable / Secretos (precargado del Google Sheets)
+  let partySubMode = "probable"; // "probable" | "boveda"
+  let probableDeck = [];
+  let probableIdx = 0;
+  let probableAwardTarget = "p01";
+
+  let vaultDeck = [];
+  let vaultIdx = 0;
+  let vaultRevealed = false;
+
+  // Paleta de voto móvil
+  let mobileVotePickId = "";
+
+  // Cronómetro ascendente libre (hasta que se pause)
+  let swSeconds = 0;
+  let swRunning = false;
+  let swInterval = null;
+
+  function formatClock(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, "0");
+    const s = String(sec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
+  function updateAllStopwatchEls() {
+    document.querySelectorAll(".stopwatch-readout").forEach((el) => {
+      el.textContent = formatClock(swSeconds);
+      el.classList.toggle("running", swRunning);
+    });
+    document.querySelectorAll(".sw-toggle-btn").forEach((btn) => {
+      btn.textContent = swRunning ? "⏸ Pausar" : (swSeconds > 0 ? "▶ Reanudar" : "▶ Iniciar");
+    });
+  }
+
+  function toggleStopwatch() {
+    COPA.Audio.playSfx("click");
+    if (swRunning) {
+      swRunning = false;
+      if (swInterval) { clearInterval(swInterval); swInterval = null; }
+    } else {
+      swRunning = true;
+      swInterval = setInterval(() => {
+        swSeconds += 1;
+        updateAllStopwatchEls();
+      }, 1000);
+    }
+    updateAllStopwatchEls();
+  }
+
+  function resetStopwatch() {
+    swRunning = false;
+    if (swInterval) { clearInterval(swInterval); swInterval = null; }
+    swSeconds = 0;
+    updateAllStopwatchEls();
+  }
+
+  function stopwatchHtml() {
+    return `
+      <div class="stopwatch-bar">
+        <span style="font-size:0.82rem;">⏱️</span>
+        <span class="stopwatch-readout ${swRunning ? "running" : ""}">${formatClock(swSeconds)}</span>
+        <button class="btn btn-xs btn-teal sw-toggle-btn" onclick="COPA.Extras.toggleStopwatch()">
+          ${swRunning ? "⏸ Pausar" : (swSeconds > 0 ? "▶ Reanudar" : "▶ Iniciar")}
+        </button>
+        <button class="btn btn-xs btn-outline" onclick="COPA.Extras.resetStopwatch()" title="Reiniciar cronómetro">🔄</button>
+      </div>
+    `;
+  }
 
   // ---- VAR DETERMINISTA ----
   function checkVictory(board16, calledSet, mode) {
     const hit = board16.map((id) => calledSet.has(id));
     if (mode === "llena") return hit.every(Boolean);
     if (mode === "esquinas") return hit[0] && hit[3] && hit[12] && hit[15];
-    // linea: 4 filas, 4 columnas, 2 diagonales
     const lines = [
       [0,1,2,3], [4,5,6,7], [8,9,10,11], [12,13,14,15],
       [0,4,8,12], [1,5,9,13], [2,6,10,14], [3,7,11,15],
@@ -20,15 +91,8 @@ COPA.Extras = (() => {
     return lines.some((line) => line.every((idx) => hit[idx]));
   }
 
-  function setVarPlayer(id) {
-    varPlayerId = id;
-    renderVar();
-  }
-
-  function setVarMode(mode) {
-    varMode = mode;
-    renderVar();
-  }
+  function setVarPlayer(id) { varPlayerId = id; renderVar(); }
+  function setVarMode(mode) { varMode = mode; renderVar(); }
 
   function renderVar() {
     const el = document.getElementById("tab-var");
@@ -42,67 +106,73 @@ COPA.Extras = (() => {
     const player = COPA.Players.getById(varPlayerId);
 
     el.innerHTML = `
-      <div class="card-box text-center">
-        <h2>📺 Revisión Oficial VAR (Lotería)</h2>
-        <p class="subtitle-sm">Sala <strong>${room}</strong> • Ronda <strong>${round}</strong> • Cartas cantadas: ${calledSet.size}</p>
-
-        <div class="controls-row">
-          <select class="select-input" style="width:auto;" onchange="COPA.Extras.setVarPlayer(this.value)">
-            ${COPA.PLAYERS_CATALOG.map((p) => `
-              <option value="${p.id}" ${p.id === varPlayerId ? "selected" : ""}>${p.name}</option>
-            `).join("")}
-          </select>
-          <select class="select-input" style="width:auto;" onchange="COPA.Extras.setVarMode(this.value)">
-            <option value="llena" ${varMode === "llena" ? "selected" : ""}>Tabla Llena (16)</option>
-            <option value="linea" ${varMode === "linea" ? "selected" : ""}>Línea (Fila/Col/Diag)</option>
-            <option value="esquinas" ${varMode === "esquinas" ? "selected" : ""}>4 Esquinas</option>
-          </select>
+      <div class="card-box scroll-box text-center">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <h2 style="margin:0;">📺 VAR Oficial (Sala ${room} • Ronda ${round})</h2>
+          <div class="controls-row" style="margin:0;">
+            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.85rem;" onchange="COPA.Extras.setVarPlayer(this.value)">
+              ${COPA.PLAYERS_CATALOG.map((p) => `<option value="${p.id}" ${p.id === varPlayerId ? "selected" : ""}>${p.name}</option>`).join("")}
+            </select>
+            <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.85rem;" onchange="COPA.Extras.setVarMode(this.value)">
+              <option value="llena" ${varMode === "llena" ? "selected" : ""}>Tabla Llena (16)</option>
+              <option value="linea" ${varMode === "linea" ? "selected" : ""}>Línea</option>
+              <option value="esquinas" ${varMode === "esquinas" ? "selected" : ""}>4 Esquinas</option>
+            </select>
+          </div>
         </div>
 
-        <div style="margin:12px auto;padding:12px;max-width:440px;border-radius:12px;font-weight:800;background:${valid ? "rgba(44,193,130,0.2)" : "rgba(235,77,75,0.2)"};border:1px solid ${valid ? "#2cc182" : "#eb4d4b"};">
+        <div style="display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="padding:8px 14px;border-radius:10px;font-weight:800;background:${valid ? "rgba(0,184,148,0.22)" : "rgba(230,57,70,0.24)"};border:1px solid ${valid ? "var(--teal)" : "var(--crimson)"};">
+            ${valid ? `✅ ¡LOTERÍA VÁLIDA para ${player.name}! (${hitsCount}/16)` : `🚨 FALSO GRITO — Aún incompleta (${hitsCount}/16)`}
+          </div>
           ${valid
-            ? `✅ ¡LOTERÍA VÁLIDA para ${player.name}! (${hitsCount}/16 cantadas)`
-            : `🚨 FALSO GRITO — Aún NO completa (${hitsCount}/16 cantadas)`}
+            ? `<button class="btn btn-sm btn-gold" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();COPA.Players.addPoints('${player.id}', 30);">🏆 Validar (+30 pts)</button>`
+            : `<button class="btn btn-sm btn-danger" onclick="COPA.Players.addPoints('${player.id}', -10);COPA.Players.addMezcal('${player.id}', 1);">🥃 Castigo (-10 pts y +1 Mezcal)</button>`}
         </div>
 
-        <div class="controls-row">
-          ${valid
-            ? `<button class="btn btn-gold" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();COPA.Players.addPoints('${player.id}', 30);">🏆 Validar y Dar +30 pts</button>`
-            : `<button class="btn btn-danger" onclick="COPA.Players.addPoints('${player.id}', -10);COPA.Players.addMezcal('${player.id}', 1);">🥃 Castigo Falso Grito (-10 pts y +1 Mezcal)</button>`}
-        </div>
-
-        <div class="var-board-grid">
-          ${board.map((id) => {
-            const c = COPA.getCardById(id);
-            const ok = calledSet.has(id);
-            return `
-              <div class="var-cell ${ok ? "called" : "missing"}">
-                <img src="${COPA.cardImgSrc(id)}" onerror="COPA.handleCardImgError(this, ${id})" alt="${c.name}">
-                <div class="var-tag">${ok ? "✅" : "❌"} #${COPA.pad2(id)}</div>
-              </div>
-            `;
-          }).join("")}
+        <div style="overflow-y:auto;flex:1;">
+          <div class="var-board-grid">
+            ${board.map((id) => {
+              const c = COPA.getCardById(id);
+              const ok = calledSet.has(id);
+              return `
+                <div class="var-cell ${ok ? "called" : "missing"}">
+                  <img src="${COPA.cardImgSrc(id)}" onerror="COPA.handleCardImgError(this, ${id})" alt="${c.name}">
+                  <div class="var-tag">${ok ? "✅" : "❌"} #${COPA.pad2(id)}</div>
+                </div>
+              `;
+            }).join("")}
+          </div>
         </div>
       </div>
     `;
   }
 
-  // ---- EL IMPOSTOR (DETERMINISTA POR SALA + RONDA) ----
-  function computeImpostorRound(roomCode, round, count = 1) {
+  // ---- EL IMPOSTOR ----
+  function computeImpostorRound(roomCode, round, count) {
+    const safeCount = Math.max(1, Math.min(2, Number(count) || 1));
     const words = COPA.Net.seededShuffle(COPA.CONTENT.impostorWords, `IMP_W::${roomCode}`);
-    const word = words[(round - 1) % words.length];
+    const word = words[(Math.max(1, round) - 1) % words.length];
     const shuffledPlayers = COPA.Net.seededShuffle(
       COPA.PLAYERS_CATALOG.map((p) => p.id),
-      `IMP_P::${roomCode}::R${round}`
+      `IMP_P::${roomCode}::R${round}::C${safeCount}`
     );
-    const impostors = shuffledPlayers.slice(0, count);
-    return { word, impostors };
+    const impostors = shuffledPlayers.slice(0, safeCount);
+    return { word, impostors, count: safeCount };
+  }
+
+  function unlockImpostorHost() {
+    COPA.Players.setGameUnlocked("impostor", true);
+    COPA.Audio.playSfx("unlock");
+    COPA.App.refreshHostNavLocks();
+    renderImpostorHost();
   }
 
   function changeHostImpostorRound(delta) {
     const st = COPA.Players.getState();
     st.impostorRound = Math.max(1, (st.impostorRound || 1) + delta);
     impostorRevealed = false;
+    resetStopwatch();
     COPA.Players.persist();
     COPA.Audio.playSfx("click");
     renderImpostorHost();
@@ -110,14 +180,16 @@ COPA.Extras = (() => {
 
   function setImpostorCount(n) {
     const st = COPA.Players.getState();
-    st.impostorCount = Number(n);
+    st.impostorCount = Math.max(1, Math.min(2, Number(n) || 1));
     impostorRevealed = false;
     COPA.Players.persist();
+    COPA.Audio.playSfx("click");
     renderImpostorHost();
   }
 
   function toggleRevealImpostor() {
     impostorRevealed = !impostorRevealed;
+    if (impostorRevealed && swRunning) toggleStopwatch();
     COPA.Audio.playSfx(impostorRevealed ? "fanfare" : "click");
     renderImpostorHost();
   }
@@ -125,80 +197,113 @@ COPA.Extras = (() => {
   function renderImpostorHost() {
     const el = document.getElementById("tab-impostor");
     if (!el) return;
+
+    if (!COPA.Players.isGameUnlocked("impostor")) {
+      el.innerHTML = `
+        <div class="card-box lock-stage">
+          <div class="big-lock">🔒</div>
+          <h2>Juego 3: El Impostor Familiar</h2>
+          <p class="subtitle">Al desbloquear, dicta el código <strong>${COPA.CONFIG.UNLOCK_CODES.impostor}</strong> para que cada quien vea su rol en su celular.</p>
+          <button class="btn btn-gold btn-lg" onclick="COPA.Extras.unlockImpostorHost()">
+            🔓 Desbloquear El Impostor
+          </button>
+        </div>
+      `;
+      return;
+    }
+
     const room = COPA.App.getRoom();
     const st = COPA.Players.getState();
     const round = st.impostorRound || 1;
     const count = st.impostorCount || 1;
     const data = computeImpostorRound(room, round, count);
-    const impNames = data.impostors.map((id) => COPA.Players.getById(id).name).join(", ");
+    const impNames = data.impostors.map((id) => COPA.Players.getById(id).name).join(" y ");
 
     el.innerHTML = `
-      <div class="card-box text-center" style="max-width:720px;margin:0 auto;">
+      <div class="card-box text-center" style="max-width:780px;margin:auto;width:100%;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <span class="badge-festive" style="margin:0;">🔑 Cód. Celulares: ${COPA.CONFIG.UNLOCK_CODES.impostor}</span>
+          ${stopwatchHtml()}
+          <span class="pill pill-teal">Ronda ${round} • ${count} Impostor${count > 1 ? "es" : ""}</span>
+        </div>
+
         <h2>🕵️ El Impostor Familiar</h2>
-        <p class="subtitle-sm">Dile a todos que abran <strong>Mi Rol</strong> en su celular y pongan la <strong>Ronda ${round}</strong>.</p>
+        <p class="subtitle-sm">Los inocentes ven la palabra en su celular. <strong>Los impostores NO ven ninguna palabra.</strong> El cronómetro corre hasta que lo pauses.</p>
 
         <div class="controls-row">
-          <button class="btn btn-outline" onclick="COPA.Extras.changeHostImpostorRound(-1)">◀ Ronda Anterior</button>
-          <span class="badge-gold" style="margin:0;padding:8px 16px;">RONDA ${round}</span>
-          <button class="btn btn-gold" onclick="COPA.Extras.changeHostImpostorRound(1)">Siguiente Ronda ▶</button>
+          <button class="btn btn-outline" onclick="COPA.Extras.changeHostImpostorRound(-1)">◀ Anterior</button>
+          <span class="badge-festive" style="margin:0;padding:8px 16px;font-size:0.95rem;">RONDA ${round}</span>
+          <button class="btn btn-gold" onclick="COPA.Extras.changeHostImpostorRound(1)">Siguiente ▶</button>
         </div>
 
         <div class="controls-row mt-12">
-          <label style="font-size:0.88rem;color:var(--muted);">Impostores:</label>
-          <button class="btn btn-xs ${count === 1 ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(1)">1 Impostor</button>
-          <button class="btn btn-xs ${count === 2 ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(2)">2 Impostores</button>
+          <button class="btn btn-sm ${count === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(1)">🕵️ 1 Impostor</button>
+          <button class="btn btn-sm ${count === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(2)">🕵️🕵️ 2 Impostores</button>
         </div>
 
         <div class="secret-box">
           ${impostorRevealed ? `
-            <div style="color:var(--muted);font-size:0.85rem;">Palabra Secreta:</div>
+            <div style="color:var(--muted);font-size:0.85rem;">Palabra Secreta de la Ronda ${round}:</div>
             <div class="secret-word">${data.word}</div>
-            <div style="color:var(--muted);font-size:0.85rem;margin-top:10px;">Impostor(es):</div>
+            <div style="color:var(--muted);font-size:0.85rem;margin-top:10px;">Impostor${count > 1 ? "es" : ""}:</div>
             <div class="secret-impostor">🕵️ ${impNames}</div>
           ` : `
-            <div style="font-size:2.4rem;">🤫</div>
-            <p class="subtitle-sm" style="margin:6px 0 0;">Oculto en la TV para que nadie haga trampa.</p>
+            <div style="font-size:2.6rem;">🤫</div>
+            <p class="subtitle-sm" style="margin:6px 0 0;">Oculto en la TV durante el debate de los 11 jugadores.</p>
           `}
         </div>
 
         <button class="btn ${impostorRevealed ? "btn-outline" : "btn-danger"}" onclick="COPA.Extras.toggleRevealImpostor()">
-          ${impostorRevealed ? "🙈 Ocultar de nuevo" : "🚨 Revelar Palabra e Impostor"}
+          ${impostorRevealed ? "🙈 Volver a Ocultar" : "🚨 Revelar Palabra e Impostor(es)"}
         </button>
       </div>
     `;
   }
 
-  function changeMobileImpRound(delta) {
-    mobileImpRound = Math.max(1, mobileImpRound + delta);
-    COPA.Audio.playSfx("click");
-    renderImpostorMobile();
-  }
+  function changeMobileImpRound(delta) { mobileImpRound = Math.max(1, mobileImpRound + delta); COPA.Audio.playSfx("click"); renderImpostorMobile(); }
+  function setMobileImpCount(n) { mobileImpCount = Math.max(1, Math.min(2, Number(n) || 1)); COPA.Audio.playSfx("click"); renderImpostorMobile(); }
 
   function renderImpostorMobile() {
     const el = document.getElementById("mtab-impostor");
     const player = COPA.App.getCurrentPlayer();
     if (!el || !player) return;
+
+    if (!COPA.App.isMobileGameUnlocked("impostor")) {
+      el.innerHTML = `
+        <div class="dice-stage">
+          <div style="font-size:3rem;margin-bottom:8px;">🔒</div>
+          <h3 style="color:var(--gold);margin-bottom:6px;">El Impostor Bloqueado</h3>
+          <p class="subtitle-sm">Espera a que Javi active <strong>El Impostor</strong> en la TV y dicte el código.</p>
+          <button id="btn-unlock-imp" class="btn btn-gold btn-lg">🔓 Ingresar Código</button>
+        </div>
+      `;
+      document.getElementById("btn-unlock-imp").addEventListener("click", () => COPA.App.promptMobileUnlock("impostor"));
+      return;
+    }
+
     const room = COPA.App.getRoom();
-    const { word, impostors } = computeImpostorRound(room, mobileImpRound, 1);
+    const { word, impostors } = computeImpostorRound(room, mobileImpRound, mobileImpCount);
     const isImp = impostors.includes(player.id);
 
     el.innerHTML = `
       <div class="dice-stage">
-        <span class="badge-gold">EL IMPOSTOR • MODO SECRETO</span>
+        <span class="badge-festive">EL IMPOSTOR • MODO SECRETO</span>
         <div class="controls-row mt-12">
           <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileImpRound(-1)">-</button>
           <span class="pill pill-gold">Ronda ${mobileImpRound}</span>
           <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileImpRound(1)">+</button>
         </div>
-
-        <div id="mobile-secret-box" class="secret-box">
-          <div style="font-size:2rem;">🙈</div>
-          <p class="subtitle-sm" style="margin:6px 0 0;">Mantén presionado el botón de abajo para ver tu rol.</p>
+        <div class="controls-row">
+          <button class="btn btn-xs ${mobileImpCount === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(1)">1 Impostor</button>
+          <button class="btn btn-xs ${mobileImpCount === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(2)">2 Impostores</button>
         </div>
 
-        <button id="btn-hold-secret" class="btn btn-gold btn-lg">
-          👁️ Mantener para ver mi Rol
-        </button>
+        <div id="mobile-secret-box" class="secret-box">
+          <div style="font-size:2.2rem;">🙈</div>
+          <p class="subtitle-sm" style="margin:6px 0 0;">Mantén presionado el botón de abajo para ver tu rol sin que nadie mire.</p>
+        </div>
+
+        <button id="btn-hold-secret" class="btn btn-gold btn-lg">👁️ Mantener para ver mi Rol</button>
       </div>
     `;
 
@@ -206,12 +311,24 @@ COPA.Extras = (() => {
     const box = document.getElementById("mobile-secret-box");
     const show = (e) => {
       e.preventDefault();
-      box.innerHTML = isImp
-        ? `<div class="secret-impostor">🕵️ ERES EL IMPOSTOR</div><p class="subtitle-sm" style="margin-top:6px;">Disimula y trata de adivinar la palabra sin que te descubran.</p>`
-        : `<div style="font-size:0.8rem;color:var(--muted);">La palabra secreta es:</div><div class="secret-word">${word}</div><p class="subtitle-sm" style="margin-top:6px;">Da una pista sutil sin regalar la palabra.</p>`;
+      if (isImp) {
+        box.innerHTML = `
+          <div class="secret-impostor">🕵️ ¡ERES EL IMPOSTOR!</div>
+          <p class="subtitle-sm" style="margin-top:8px;color:#ffd6df;">
+            <strong>NO tienes palabra secreta.</strong><br>
+            Escucha las pistas de los demás, disimula y evita que te descubran.
+          </p>
+        `;
+      } else {
+        box.innerHTML = `
+          <div style="font-size:0.8rem;color:var(--teal);font-weight:800;">🎄 ERES INOCENTE • PALABRA SECRETA:</div>
+          <div class="secret-word">${word}</div>
+          <p class="subtitle-sm" style="margin-top:6px;">Da una pista sutil sin regalarle la palabra al impostor.</p>
+        `;
+      }
     };
     const hide = () => {
-      box.innerHTML = `<div style="font-size:2rem;">🙈</div><p class="subtitle-sm" style="margin:6px 0 0;">Oculto. Mantén presionado para volver a ver.</p>`;
+      box.innerHTML = `<div style="font-size:2.2rem;">🙈</div><p class="subtitle-sm" style="margin:6px 0 0;">Oculto. Mantén presionado para volver a ver.</p>`;
     };
 
     btn.addEventListener("pointerdown", show);
@@ -220,19 +337,268 @@ COPA.Extras = (() => {
     btn.addEventListener("pointercancel", hide);
   }
 
+  // ---- ¿QUIÉN ES MÁS PROBABLE? + BÓVEDA DE SECRETOS (GOOGLE SHEETS PRECARGADO) ----
+  function ensurePartyDecks() {
+    if (probableDeck.length === 0) {
+      probableDeck = COPA.Net.seededShuffle(COPA.CONTENT.mostLikely, `PROB::${COPA.App.getRoom()}`);
+    }
+    if (vaultDeck.length === 0) {
+      vaultDeck = COPA.Net.seededShuffle(COPA.CONTENT.vaultSecrets, `VAULT::${COPA.App.getRoom()}`);
+    }
+  }
+
+  function unlockSecretosHost() {
+    COPA.Players.setGameUnlocked("secretos", true);
+    COPA.Audio.playSfx("unlock");
+    COPA.App.refreshHostNavLocks();
+    renderSecretosHost();
+  }
+
+  function setPartySubMode(mode) {
+    partySubMode = mode;
+    vaultRevealed = false;
+    resetStopwatch();
+    COPA.Audio.playSfx("click");
+    renderSecretosHost();
+  }
+
+  function setProbableAwardTarget(id) {
+    probableAwardTarget = id;
+  }
+
+  function moveProbable(delta) {
+    ensurePartyDecks();
+    probableIdx = (probableIdx + delta + probableDeck.length) % probableDeck.length;
+    resetStopwatch();
+    COPA.Audio.playSfx("click");
+    renderSecretosHost();
+  }
+
+  function shuffleProbable() {
+    probableDeck = COPA.Net.seededShuffle(COPA.CONTENT.mostLikely, `PROB::${Date.now()}`);
+    probableIdx = 0;
+    resetStopwatch();
+    COPA.Audio.playSfx("dice");
+    renderSecretosHost();
+  }
+
+  function moveVault(delta) {
+    ensurePartyDecks();
+    vaultIdx = (vaultIdx + delta + vaultDeck.length) % vaultDeck.length;
+    vaultRevealed = false;
+    resetStopwatch();
+    COPA.Audio.playSfx("click");
+    renderSecretosHost();
+  }
+
+  function shuffleVault() {
+    vaultDeck = COPA.Net.seededShuffle(COPA.CONTENT.vaultSecrets, `VAULT::${Date.now()}`);
+    vaultIdx = 0;
+    vaultRevealed = false;
+    resetStopwatch();
+    COPA.Audio.playSfx("dice");
+    renderSecretosHost();
+  }
+
+  function revealVaultAuthor() {
+    vaultRevealed = true;
+    if (swRunning) toggleStopwatch();
+    COPA.Audio.playSfx("fanfare");
+    launchConfetti();
+    renderSecretosHost();
+  }
+
+  function renderSecretosHost() {
+    const el = document.getElementById("tab-secretos");
+    if (!el) return;
+
+    if (!COPA.Players.isGameUnlocked("secretos")) {
+      el.innerHTML = `
+        <div class="card-box lock-stage">
+          <div class="big-lock">🔒</div>
+          <h2>Juego 4: ¿Quién es más probable? & Bóveda de Secretos</h2>
+          <p class="subtitle">Ya están precargadas las <strong>${COPA.CONTENT.mostLikely.length} preguntas</strong> y <strong>${COPA.CONTENT.vaultSecrets.length} confesiones/anécdotas</strong> de la encuesta familiar. Código para celulares: <strong>${COPA.CONFIG.UNLOCK_CODES.secretos}</strong>.</p>
+          <button class="btn btn-gold btn-lg" onclick="COPA.Extras.unlockSecretosHost()">
+            🔓 Desbloquear Probable / Secretos
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    ensurePartyDecks();
+
+    const headerBar = `
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+        <div class="controls-row" style="margin:0;">
+          <button class="btn btn-sm ${partySubMode === "probable" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setPartySubMode('probable')">
+            🔥 ¿Quién es más probable? (${probableDeck.length})
+          </button>
+          <button class="btn btn-sm ${partySubMode === "boveda" ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setPartySubMode('boveda')">
+            🤫 Bóveda de Secretos (${vaultDeck.length})
+          </button>
+        </div>
+        ${stopwatchHtml()}
+        <span class="badge-festive" style="margin:0;">🔑 Cód. Cel: ${COPA.CONFIG.UNLOCK_CODES.secretos}</span>
+      </div>
+    `;
+
+    if (partySubMode === "probable") {
+      const q = probableDeck[probableIdx];
+      el.innerHTML = `
+        <div class="card-box text-center" style="max-width:860px;margin:auto;width:100%;">
+          ${headerBar}
+          <span class="pill pill-teal">PREGUNTA ${probableIdx + 1} DE ${probableDeck.length}</span>
+
+          <div class="secret-envelope">
+            <div style="font-size:0.85rem;color:var(--gold);font-weight:900;margin-bottom:8px;">🔥 A LA CUENTA DE 3, SEÑALEN O MUESTREN SU VOTO:</div>
+            <div class="secret-quote">${q}</div>
+          </div>
+
+          <div class="controls-row">
+            <select class="select-input" style="width:auto;padding:7px 12px;font-size:0.86rem;text-transform:none;" onchange="COPA.Extras.setProbableAwardTarget(this.value)">
+              ${COPA.PLAYERS_CATALOG.map((p) => `<option value="${p.id}" ${p.id === probableAwardTarget ? "selected" : ""}>${p.name}</option>`).join("")}
+            </select>
+            <button class="btn btn-sm btn-gold" onclick="COPA.Players.addPoints(COPA.Extras.getProbableAwardTarget(), 10)">🏅 +10 pts</button>
+            <button class="btn btn-sm btn-magenta" onclick="COPA.Players.addMezcal(COPA.Extras.getProbableAwardTarget(), 1)">🥃 +1 Mezcal al votado</button>
+          </div>
+
+          <div class="controls-row mt-12">
+            <button class="btn btn-outline" onclick="COPA.Extras.moveProbable(-1)">◀ Anterior</button>
+            <button class="btn btn-outline" onclick="COPA.Extras.shuffleProbable()">🔀 Barajar</button>
+            <button class="btn btn-gold" onclick="COPA.Extras.moveProbable(1)">Siguiente Pregunta ▶</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // Sub-modo: Bóveda de Secretos precargada del Google Sheet
+    const item = vaultDeck[vaultIdx];
+    const mappedPlayer = item.playerId ? COPA.Players.getById(item.playerId) : null;
+
+    el.innerHTML = `
+      <div class="card-box text-center" style="max-width:860px;margin:auto;width:100%;">
+        ${headerBar}
+        <span class="pill pill-gold">${item.cat} • #${vaultIdx + 1} DE ${vaultDeck.length}</span>
+
+        <div class="secret-envelope">
+          <div style="font-size:0.82rem;color:var(--gold);font-weight:900;margin-bottom:8px;">¿QUIÉN DE LA FAMILIA ESCRIBIÓ ESTO?</div>
+          <div class="secret-quote">“${item.text}”</div>
+        </div>
+
+        ${vaultRevealed ? `
+          <div style="display:flex;align-items:center;justify-content:center;gap:12px;background:rgba(0,184,148,0.18);border:2px solid var(--teal);border-radius:14px;padding:12px;margin:10px auto;max-width:460px;">
+            ${mappedPlayer ? `<img class="avatar-sm" style="width:50px;height:50px;" src="${COPA.cardImgSrc(mappedPlayer.cardId)}" onerror="COPA.handleCardImgError(this, ${mappedPlayer.cardId})" alt="${item.author}">` : `<span style="font-size:2rem;">🎭</span>`}
+            <div style="text-align:left;">
+              <div style="font-size:0.78rem;color:var(--teal);font-weight:800;">¡FUE...!</div>
+              <strong style="font-size:1.3rem;color:var(--gold);">${item.author}</strong>
+            </div>
+          </div>
+          ${mappedPlayer ? `
+            <div class="controls-row">
+              <button class="btn btn-sm btn-gold" onclick="COPA.Players.addPoints('${mappedPlayer.id}', 15)">🏆 +15 pts a ${item.author} (nadie le atinó)</button>
+              <button class="btn btn-sm btn-magenta" onclick="COPA.Players.addMezcal('${mappedPlayer.id}', 1)">🥃 +1 Mezcal (lo cacharon)</button>
+            </div>
+          ` : ""}
+        ` : `
+          <button class="btn btn-gold btn-lg" style="max-width:340px;" onclick="COPA.Extras.revealVaultAuthor()">
+            🎯 Revelar de quién es
+          </button>
+        `}
+
+        <div class="controls-row mt-12">
+          <button class="btn btn-outline" onclick="COPA.Extras.moveVault(-1)">◀ Anterior</button>
+          <button class="btn btn-outline" onclick="COPA.Extras.shuffleVault()">🔀 Barajar</button>
+          <button class="btn btn-magenta" onclick="COPA.Extras.moveVault(1)">Siguiente Secreto ▶</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---- CELULAR: PALETA DE VOTO LIMPIA PARA PROBABLE / SECRETOS ----
+  function pickMobileVote(playerId) {
+    mobileVotePickId = playerId;
+    COPA.Audio.playSfx("bean");
+    renderSecretosMobile();
+  }
+
+  function clearMobileVote() {
+    mobileVotePickId = "";
+    COPA.Audio.playSfx("click");
+    renderSecretosMobile();
+  }
+
+  function renderSecretosMobile() {
+    const el = document.getElementById("mtab-secretos");
+    if (!el) return;
+
+    if (!COPA.App.isMobileGameUnlocked("secretos")) {
+      el.innerHTML = `
+        <div class="dice-stage">
+          <div style="font-size:3rem;margin-bottom:8px;">🔒</div>
+          <h3 style="color:var(--gold);margin-bottom:6px;">Paleta de Voto Bloqueada</h3>
+          <p class="subtitle-sm">Espera a que Javi active <strong>¿Quién es más probable? / Secretos</strong> en la TV y dicte el código.</p>
+          <button id="btn-unlock-sec" class="btn btn-gold btn-lg">🔓 Ingresar Código</button>
+        </div>
+      `;
+      document.getElementById("btn-unlock-sec").addEventListener("click", () => COPA.App.promptMobileUnlock("secretos"));
+      return;
+    }
+
+    if (mobileVotePickId) {
+      const picked = COPA.Players.getById(mobileVotePickId);
+      el.innerHTML = `
+        <div class="vote-paddle-big">
+          <span class="badge-festive">🗳️ MI VOTO ES PARA...</span>
+          <img src="${COPA.cardImgSrc(picked.cardId)}" onerror="COPA.handleCardImgError(this, ${picked.cardId})" alt="${picked.name}">
+          <h2 style="color:var(--gold);font-size:1.5rem;margin-bottom:8px;">${picked.name}</h2>
+          <p class="subtitle-sm">Voltea tu celular hacia la mesa a la cuenta de 3.</p>
+          <button class="btn btn-outline btn-lg" onclick="COPA.Extras.clearMobileVote()">🔄 Cambiar mi voto</button>
+        </div>
+      `;
+      return;
+    }
+
+    el.innerHTML = `
+      <div>
+        <div class="text-center" style="margin-bottom:8px;">
+          <span class="badge-festive" style="margin-bottom:4px;">🔥 ¿QUIÉN ES MÁS PROBABLE? / SECRETOS</span>
+          <p class="subtitle-sm" style="margin-bottom:0;">Toca al sospechoso para levantar tu voto en pantalla:</p>
+        </div>
+        <div class="player-select-grid">
+          ${COPA.PLAYERS_CATALOG.map((p) => `
+            <div class="player-tile" onclick="COPA.Extras.pickMobileVote('${p.id}')">
+              <img src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
+              <strong>${p.name}</strong>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
   // ---- CEREMONIA FINAL & CONFETTI ----
+  function unlockCeremoniaHost() {
+    COPA.Players.setGameUnlocked("ceremonia", true);
+    COPA.Audio.playSfx("fanfare");
+    COPA.App.refreshHostNavLocks();
+    renderCeremonia();
+    launchConfetti();
+  }
+
   function launchConfetti() {
     const layer = document.getElementById("confetti-layer");
     if (!layer) return;
     layer.innerHTML = "";
-    const colors = ["#f5c542", "#d9383a", "#2cc182", "#ffffff", "#ff9f43"];
-    for (let i = 0; i < 65; i++) {
+    const colors = ["#ffca3a", "#e63946", "#00b894", "#e91e63", "#00cec9", "#ffffff"];
+    for (let i = 0; i < 75; i++) {
       const piece = document.createElement("div");
       piece.className = "confetti-piece";
       piece.style.left = `${Math.random() * 100}%`;
       piece.style.background = colors[i % colors.length];
-      piece.style.animationDuration = `${2 + Math.random() * 2.5}s`;
-      piece.style.animationDelay = `${Math.random() * 0.6}s`;
+      piece.style.animationDuration = `${2 + Math.random() * 2.4}s`;
+      piece.style.animationDelay = `${Math.random() * 0.5}s`;
       layer.appendChild(piece);
     }
     setTimeout(() => { layer.innerHTML = ""; }, 5000);
@@ -241,15 +607,29 @@ COPA.Extras = (() => {
   function renderCeremonia() {
     const el = document.getElementById("tab-ceremonia");
     if (!el) return;
+
+    if (!COPA.Players.isGameUnlocked("ceremonia")) {
+      el.innerHTML = `
+        <div class="card-box lock-stage">
+          <div class="big-lock">🔒</div>
+          <h2>👑 Ceremonia Final</h2>
+          <p class="subtitle">Mantén el suspenso hasta terminar todos los juegos de la noche.</p>
+          <button class="btn btn-gold btn-lg" onclick="COPA.Extras.unlockCeremoniaHost()">
+            🏆 Abrir Gran Ceremonia de Premiación
+          </button>
+        </div>
+      `;
+      return;
+    }
+
     const sorted = COPA.Players.getSortedByPoints();
     const top3 = [sorted[1], sorted[0], sorted[2]].filter(Boolean);
     const mezcalKing = [...sorted].sort((a, b) => b.mezcales - a.mezcales)[0];
 
     el.innerHTML = `
-      <div class="card-box text-center">
-        <span class="badge-gold">GRAN FINAL • NOCHEBUENA 2026</span>
+      <div class="card-box scroll-box text-center">
+        <span class="badge-festive">GRAN FINAL • NOCHEBUENA 2026</span>
         <h2>👑 Ceremonia de Premiación</h2>
-        <img src="${COPA.CONFIG.EVENTS_PATH}evt_campeon.webp" class="event-art" style="max-height:170px;" onerror="this.classList.add('hidden')" alt="Campeón">
 
         <div class="podium-grid">
           ${top3.map((p) => {
@@ -265,28 +645,47 @@ COPA.Extras = (() => {
           }).join("")}
         </div>
 
-        <div style="background:rgba(245,197,66,0.12);border:1px solid var(--border);border-radius:12px;padding:12px;max-width:420px;margin:0 auto 14px;">
-          <strong>🥃 Premio Mezcalímetro de Oro:</strong><br>
-          ${mezcalKing ? `${mezcalKing.name} (${mezcalKing.mezcales} tragos)` : "Sin registros"}
+        <div style="background:rgba(255,202,58,0.14);border:1px solid var(--border);border-radius:12px;padding:10px;max-width:420px;margin:0 auto 12px;">
+          <strong>🥃 Mezcalímetro de Oro:</strong> ${mezcalKing ? `${mezcalKing.name} (${mezcalKing.mezcales} tragos)` : "Sin registros"}
         </div>
 
-        <button class="btn btn-gold btn-lg" style="max-width:340px;" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();">
-          🎉 ¡Celebrar Campeón!
-        </button>
+        <div>
+          <button class="btn btn-gold btn-lg" style="max-width:340px;" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();">
+            🎉 ¡Celebrar Campeón!
+          </button>
+        </div>
       </div>
     `;
   }
 
   return {
+    toggleStopwatch,
+    resetStopwatch,
     setVarPlayer,
     setVarMode,
     renderVar,
+    unlockImpostorHost,
     changeHostImpostorRound,
     setImpostorCount,
     toggleRevealImpostor,
     renderImpostorHost,
     changeMobileImpRound,
+    setMobileImpCount,
     renderImpostorMobile,
+    unlockSecretosHost,
+    setPartySubMode,
+    setProbableAwardTarget,
+    getProbableAwardTarget: () => probableAwardTarget,
+    moveProbable,
+    shuffleProbable,
+    moveVault,
+    shuffleVault,
+    revealVaultAuthor,
+    renderSecretosHost,
+    pickMobileVote,
+    clearMobileVote,
+    renderSecretosMobile,
+    unlockCeremoniaHost,
     launchConfetti,
     renderCeremonia,
   };
