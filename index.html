@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Copa Nochebuena 2026</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- VISTA 1: PORTADA (solo si no entra con ?rol=jugador) -->
+  <main id="view-landing" class="view hidden">
+    <div class="landing-card">
+      <div class="badge-gold">🎄 EDICIÓN FAMILIAR 2026 🎄</div>
+      <h1>Copa Nochebuena</h1>
+      <p class="subtitle">Lotería • Serpientes y Escaleras • El Impostor • Mezcalímetro</p>
+
+      <div class="landing-room-box">
+        <label for="landing-room-input">Código de Sala</label>
+        <input id="landing-room-input" type="text" maxlength="10" value="NAVI26" placeholder="Ej. NAVI26" />
+      </div>
+
+      <div class="landing-actions">
+        <button id="btn-enter-host" class="btn btn-gold btn-lg">
+          📺 Pantalla TV / Anfitrión (PIN)
+        </button>
+        <button id="btn-enter-mobile" class="btn btn-green btn-lg">
+          📱 Entrar como Jugador (Celular)
+        </button>
+      </div>
+      <p class="hint">Plan A: La TV de Javi lleva el marcador y control total. Los celulares son controles limpios.</p>
+    </div>
+  </main>
+
+  <!-- VISTA 2: ANFITRIÓN (TV / LAPTOP DE JAVI) -->
+  <section id="view-host" class="view hidden">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-icon">🏆</span>
+        <div>
+          <strong>Copa Nochebuena 2026</strong>
+          <small>Anfitrión • Sala: <span id="host-room-code">NAVI26</span></small>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-edit-room" class="btn btn-sm btn-outline" title="Cambiar código de sala">🔑 Sala</button>
+        <button id="btn-show-qr" class="btn btn-sm btn-gold">📷 QR Celulares</button>
+        <button id="btn-mute-host" class="btn btn-sm btn-outline">🔊 Audio ON</button>
+        <button id="btn-exit-host" class="btn btn-sm btn-danger">Salir</button>
+      </div>
+    </header>
+
+    <nav class="host-nav" id="host-nav">
+      <button class="nav-btn active" data-tab="loteria">🎴 Lotería</button>
+      <button class="nav-btn" data-tab="serpientes">🐍 Serpientes 8×8</button>
+      <button class="nav-btn" data-tab="impostor">🕵️ Impostor</button>
+      <button class="nav-btn" data-tab="marcador">🏅 Marcador</button>
+      <button class="nav-btn" data-tab="mezcal">🥃 Mezcalímetro</button>
+      <button class="nav-btn" data-tab="var">📺 VAR</button>
+      <button class="nav-btn" data-tab="ceremonia">👑 Ceremonia</button>
+    </nav>
+
+    <div class="host-body">
+      <div id="tab-loteria" class="tab-panel active"></div>
+      <div id="tab-serpientes" class="tab-panel"></div>
+      <div id="tab-impostor" class="tab-panel"></div>
+      <div id="tab-marcador" class="tab-panel"></div>
+      <div id="tab-mezcal" class="tab-panel"></div>
+      <div id="tab-var" class="tab-panel"></div>
+      <div id="tab-ceremonia" class="tab-panel"></div>
+    </div>
+  </section>
+
+  <!-- VISTA 3: CELULAR (CONTROL PURO DE JUGADOR — SIN MARCADORES NI MENÚS TV) -->
+  <section id="view-mobile" class="view hidden">
+    <header class="mobile-topbar">
+      <div class="mobile-id">
+        <span id="mobile-player-badge" class="pill pill-gold">Elige tu personaje</span>
+        <span id="mobile-room-badge" class="pill pill-dark">Sala: NAVI26</span>
+      </div>
+      <div class="mobile-top-actions">
+        <button id="btn-change-player" class="btn btn-xs btn-outline hidden">Cambiar</button>
+        <button id="btn-mute-mobile" class="btn btn-xs btn-outline">🔊</button>
+      </div>
+    </header>
+
+    <!-- Selector de personaje -->
+    <div id="mobile-select-screen" class="mobile-screen">
+      <h2>¿Quién eres esta noche?</h2>
+      <p class="subtitle-sm">Toca tu carta para activar tu control. El personaje de Javier tiene candado.</p>
+      <div id="mobile-player-grid" class="player-select-grid"></div>
+    </div>
+
+    <!-- Control limpio de jugador -->
+    <div id="mobile-controller-screen" class="mobile-screen hidden">
+      <nav class="mobile-nav" id="mobile-nav">
+        <button class="mnav-btn active" data-mtab="m-loteria">🎴 Mi Tabla</button>
+        <button class="mnav-btn" data-mtab="m-dado">🎲 Mi Dado</button>
+        <button class="mnav-btn" data-mtab="m-impostor">🕵️ Mi Rol</button>
+      </nav>
+      <div id="mtab-loteria" class="mtab-panel active"></div>
+      <div id="mtab-dado" class="mtab-panel"></div>
+      <div id="mtab-impostor" class="mtab-panel"></div>
+    </div>
+  </section>
+
+  <!-- MODAL PIN (2412) -->
+  <div id="modal-pin" class="modal hidden">
+    <div class="modal-card modal-sm">
+      <h3 id="pin-title">Acceso Protegido</h3>
+      <p id="pin-subtitle" class="subtitle-sm">Ingresa el PIN de Anfitrión</p>
+      <input id="pin-input" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off" />
+      <p id="pin-error" class="error-text hidden">PIN incorrecto</p>
+      <div class="modal-actions">
+        <button id="pin-cancel" class="btn btn-outline">Cancelar</button>
+        <button id="pin-confirm" class="btn btn-gold">Desbloquear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL QR PARA CELULARES -->
+  <div id="modal-qr" class="modal hidden">
+    <div class="modal-card modal-sm text-center">
+      <h3>Escanea para entrar al juego</h3>
+      <p class="subtitle-sm">Sala activa: <strong id="qr-room-label">NAVI26</strong></p>
+      <div class="qr-box">
+        <img id="qr-img" alt="Código QR Sala" />
+      </div>
+      <input id="qr-url-text" class="url-copy-input" type="text" readonly />
+      <div class="modal-actions">
+        <button id="qr-copy-btn" class="btn btn-green">📋 Copiar liga</button>
+        <button id="qr-close" class="btn btn-outline">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE EVENTOS / TABLERO / VAR -->
+  <div id="modal-event" class="modal hidden">
+    <div class="modal-card modal-md text-center">
+      <div id="event-badge" class="badge-gold">EVENTO</div>
+      <img id="event-img" class="event-art hidden" alt="Evento" />
+      <h2 id="event-title">Título</h2>
+      <p id="event-desc" class="event-desc"></p>
+      <div id="event-actions" class="modal-actions"></div>
+      <button id="event-close" class="btn btn-outline btn-sm mt-12">Cerrar</button>
+    </div>
+  </div>
+
+  <!-- CONFETTI CONTAINER -->
+  <div id="confetti-layer" class="confetti-layer"></div>
+
+  <!-- SCRIPTS EN ORDEN -->
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/players.js"></script>
+  <script src="js/loteria.js"></script>
+  <script src="js/serpientes.js"></script>
+  <script src="js/extras.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
