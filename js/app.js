@@ -6,6 +6,8 @@ COPA.App = (() => {
   let activeHostTab = "loteria";
   let pinExpected = COPA.CONFIG.HOST_PIN;
   let pinCallback = null;
+  let roomTapCount = 0;
+  let roomTapTimer = null;
 
   const mobileUnlocked = {
     loteria: true,
@@ -17,6 +19,7 @@ COPA.App = (() => {
   function getRoom() { return roomCode; }
   function getCurrentPlayer() { return currentPlayer; }
   function isMobileGameUnlocked(key) { return !!mobileUnlocked[key]; }
+  function getLockedPlayerKey(room) { return `copa_locked_player_2026_${room}`; }
 
   function showView(viewId) {
     ["view-landing", "view-host", "view-mobile"].forEach((id) => {
@@ -57,10 +60,10 @@ COPA.App = (() => {
   // ---- MODO HOST (TV) ----
   function refreshHostNavLocks() {
     const map = [
-      ["serpientes", "nav-serpientes", "🐍 Serpientes 6×6",     "🔒 Serpientes 6×6"],
-      ["impostor",   "nav-impostor",   "🕵️ Impostor",           "🔒 Impostor"],
+      ["serpientes", "nav-serpientes", "🐍 Serpientes 6×6",      "🔒 Serpientes 6×6"],
+      ["impostor",   "nav-impostor",   "🕵️ Impostor",            "🔒 Impostor"],
       ["secretos",   "nav-secretos",   "🔥 Probable / Secretos", "🔒 Probable / Secretos"],
-      ["ceremonia",  "nav-ceremonia",  "👑 Ceremonia",          "🔒 Ceremonia"],
+      ["ceremonia",  "nav-ceremonia",  "👑 Ceremonia",           "🔒 Ceremonia"],
     ];
     map.forEach(([key, id, openTxt, lockTxt]) => {
       const btn = document.getElementById(id);
@@ -96,6 +99,7 @@ COPA.App = (() => {
     document.querySelectorAll(".tab-panel").forEach((p) => {
       p.classList.toggle("active", p.id === `tab-${tabName}`);
     });
+    if (tabName === "serpientes") COPA.Serpientes.renderHost();
     if (tabName === "var") COPA.Extras.renderVar();
     if (tabName === "secretos") COPA.Extras.renderSecretosHost();
     if (tabName === "ceremonia") COPA.Extras.renderCeremonia();
@@ -114,7 +118,7 @@ COPA.App = (() => {
     document.getElementById("modal-qr").classList.remove("hidden");
   }
 
-  // ---- MODO CELULAR ----
+  // ---- MODO CELULAR (PERSONAJE FIJO CON DOBLE CONFIRMACIÓN) ----
   function refreshMobileNavLocks() {
     const bD = document.getElementById("mnav-dado");
     const bI = document.getElementById("mnav-impostor");
@@ -140,6 +144,28 @@ COPA.App = (() => {
     });
   }
 
+  function activateLockedPlayer(player, persistLock = true) {
+    currentPlayer = player;
+    if (persistLock) {
+      try { localStorage.setItem(getLockedPlayerKey(roomCode), player.id); } catch (_) {}
+    }
+    if (player.locked) {
+      mobileUnlocked.serpientes = true;
+      mobileUnlocked.impostor = true;
+      mobileUnlocked.secretos = true;
+    }
+    document.getElementById("mobile-player-badge").textContent = `🎮 ${player.name}`;
+    document.getElementById("btn-change-player").classList.add("hidden");
+    document.getElementById("mobile-select-screen").classList.add("hidden");
+    document.getElementById("mobile-controller-screen").classList.remove("hidden");
+    refreshMobileNavLocks();
+    COPA.Loteria.renderMobile();
+    COPA.Serpientes.renderMobile();
+    COPA.Extras.renderImpostorMobile();
+    COPA.Extras.renderSecretosMobile();
+    openMobileTab("m-loteria");
+  }
+
   function enterMobileMode(room, autoUnlock = "") {
     roomCode = (room || COPA.CONFIG.DEFAULT_ROOM).toUpperCase().replace(/[^A-Z0-9]/g, "") || COPA.CONFIG.DEFAULT_ROOM;
     if (["serpientes", "impostor", "secretos"].includes(autoUnlock)) {
@@ -148,7 +174,15 @@ COPA.App = (() => {
     document.getElementById("mobile-room-badge").textContent = `Sala: ${roomCode}`;
     showView("view-mobile");
     renderMobilePlayerGrid();
-    showMobileSelect();
+
+    // Si este celular ya quedó asignado a un jugador en esta sala, entra directo sin poder cambiar
+    let savedId = null;
+    try { savedId = localStorage.getItem(getLockedPlayerKey(roomCode)); } catch (_) {}
+    if (savedId && COPA.PLAYERS_CATALOG.some((p) => p.id === savedId)) {
+      activateLockedPlayer(COPA.Players.getById(savedId), false);
+    } else {
+      showMobileSelect();
+    }
   }
 
   function renderMobilePlayerGrid() {
@@ -163,32 +197,22 @@ COPA.App = (() => {
     `).join("");
   }
 
+  function confirmTwiceAndActivate(player) {
+    if (!confirm(`Confirmación 1 de 2:\n¿Estás seguro que eres ${player.name}?`)) return;
+    if (!confirm(`Confirmación 2 de 2:\n¿De verdad estás seguro que eres ${player.name}?\n\nTu celular quedará fijo con este personaje toda la noche y no podrás cambiarlo.`)) return;
+    COPA.Audio.playSfx("unlock");
+    activateLockedPlayer(player, true);
+  }
+
   function selectMobilePlayer(playerId) {
     const player = COPA.Players.getById(playerId);
-    const activate = () => {
-      currentPlayer = player;
-      if (player.locked) {
-        mobileUnlocked.serpientes = true;
-        mobileUnlocked.impostor = true;
-        mobileUnlocked.secretos = true;
-      }
-      document.getElementById("mobile-player-badge").textContent = `🎮 ${player.name}`;
-      document.getElementById("btn-change-player").classList.remove("hidden");
-      document.getElementById("mobile-select-screen").classList.add("hidden");
-      document.getElementById("mobile-controller-screen").classList.remove("hidden");
-      refreshMobileNavLocks();
-      COPA.Loteria.renderMobile();
-      COPA.Serpientes.renderMobile();
-      COPA.Extras.renderImpostorMobile();
-      COPA.Extras.renderSecretosMobile();
-      openMobileTab("m-loteria");
-    };
-
     if (player.locked) {
-      askCode("Personaje Protegido 🔒", "Ingresa el PIN de Javi", COPA.CONFIG.HOST_PIN, activate);
+      askCode("Personaje Protegido 🔒", "Ingresa el PIN de Javi", COPA.CONFIG.HOST_PIN, () => {
+        confirmTwiceAndActivate(player);
+      });
     } else {
       COPA.Audio.playSfx("click");
-      activate();
+      confirmTwiceAndActivate(player);
     }
   }
 
@@ -307,9 +331,23 @@ COPA.App = (() => {
       showView("view-landing");
     };
 
+    // Gesto secreto de emergencia para Javi: 5 toques en "Sala: NAVI26" desbloquea cambio de personaje con PIN
+    document.getElementById("mobile-room-badge").onclick = () => {
+      roomTapCount += 1;
+      clearTimeout(roomTapTimer);
+      roomTapTimer = setTimeout(() => { roomTapCount = 0; }, 1800);
+      if (roomTapCount >= 5) {
+        roomTapCount = 0;
+        askCode("Desbloqueo de Emergencia (Javi)", "PIN para liberar el personaje de este celular", COPA.CONFIG.HOST_PIN, () => {
+          try { localStorage.removeItem(getLockedPlayerKey(roomCode)); } catch (_) {}
+          currentPlayer = null;
+          showMobileSelect();
+        });
+      }
+    };
+
     document.getElementById("btn-mute-host").onclick = () => { COPA.Audio.toggleMute(); updateMuteButtons(); };
     document.getElementById("btn-mute-mobile").onclick = () => { COPA.Audio.toggleMute(); updateMuteButtons(); };
-    document.getElementById("btn-change-player").onclick = showMobileSelect;
     document.getElementById("event-close").onclick = closeEventModal;
   }
 
