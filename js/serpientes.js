@@ -2,7 +2,6 @@ window.COPA = window.COPA || {};
 
 COPA.Serpientes = (() => {
   const GOAL = 36;
-  // Conexiones limpias sin cruces desordenados en el tablero 6x6
   const LADDERS = { 3: 11, 9: 19, 16: 26, 23: 34 };
   const SNAKES = { 18: 8, 24: 14, 33: 27 };
   const SPECIALS = {
@@ -16,7 +15,6 @@ COPA.Serpientes = (() => {
 
   let lastLog = "Tablero rápido 6×6 (36 casillas). Toca [1..6] según el dado o tira en TV.";
 
-  // Estado del dado celular
   let rollCount = 0;
   let lastRoll = null;
   let rollHistory = [];
@@ -46,7 +44,6 @@ COPA.Serpientes = (() => {
   function renderBoardOverlaySvg(order) {
     const parts = [];
 
-    // Escaleras realistas (dos rieles + peldaños)
     Object.entries(LADDERS).forEach(([fromStr, toStr]) => {
       const a = cellCenter600(order, Number(fromStr));
       const b = cellCenter600(order, Number(toStr));
@@ -58,7 +55,6 @@ COPA.Serpientes = (() => {
       const px = -uy * 10;
       const py = ux * 10;
 
-      // Rieles con sombra oscura para visibilidad en TV
       parts.push(`<line x1="${a.x + px}" y1="${a.y + py}" x2="${b.x + px}" y2="${b.y + py}" stroke="#0b1a14" stroke-width="7" stroke-linecap="round" opacity="0.65"/>`);
       parts.push(`<line x1="${a.x - px}" y1="${a.y - py}" x2="${b.x - px}" y2="${b.y - py}" stroke="#0b1a14" stroke-width="7" stroke-linecap="round" opacity="0.65"/>`);
       parts.push(`<line x1="${a.x + px}" y1="${a.y + py}" x2="${b.x + px}" y2="${b.y + py}" stroke="#5ef2c2" stroke-width="4" stroke-linecap="round" opacity="0.92"/>`);
@@ -73,10 +69,9 @@ COPA.Serpientes = (() => {
       }
     });
 
-    // Serpientes onduladas con cabeza y ojitos
     Object.entries(SNAKES).forEach(([fromStr, toStr]) => {
-      const a = cellCenter600(order, Number(fromStr)); // Cabeza (arriba)
-      const b = cellCenter600(order, Number(toStr));   // Cola (abajo)
+      const a = cellCenter600(order, Number(fromStr));
+      const b = cellCenter600(order, Number(toStr));
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const len = Math.hypot(dx, dy) || 1;
@@ -92,7 +87,6 @@ COPA.Serpientes = (() => {
       parts.push(`<path d="${d}" fill="none" stroke="#22060c" stroke-width="11" stroke-linecap="round" opacity="0.65"/>`);
       parts.push(`<path d="${d}" fill="none" stroke="#ff4d6d" stroke-width="7" stroke-linecap="round" opacity="0.92"/>`);
       parts.push(`<path d="${d}" fill="none" stroke="#ffca3a" stroke-width="3" stroke-dasharray="4 10" stroke-linecap="round" opacity="0.95"/>`);
-      // Cabeza en casilla de origen
       parts.push(`<circle cx="${a.x}" cy="${a.y}" r="8.5" fill="#e63946" stroke="#fff" stroke-width="2"/>`);
       parts.push(`<circle cx="${a.x - 2.6}" cy="${a.y - 1.5}" r="1.8" fill="#fff"/>`);
       parts.push(`<circle cx="${a.x + 2.6}" cy="${a.y - 1.5}" r="1.8" fill="#fff"/>`);
@@ -382,7 +376,6 @@ COPA.Serpientes = (() => {
     `;
   }
 
-  // ---- DADO CELULAR ANTI-TRAMPAS ----
   function rollMobileDice() {
     if (isRolling || Date.now() < lockUntil) return;
     isRolling = true;
@@ -505,5 +498,4 @@ COPA.Serpientes = (() => {
     rollMobileDice,
     renderMobile,
   };
-})();
 })();
