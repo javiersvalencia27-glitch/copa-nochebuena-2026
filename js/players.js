@@ -1,0 +1,181 @@
+window.COPA = window.COPA || {};
+
+COPA.Players = (() => {
+  let state = {};
+
+  function defaultState() {
+    const players = {};
+    COPA.PLAYERS_CATALOG.forEach((p) => {
+      players[p.id] = { points: 0, mezcales: 0, pos: 1 };
+    });
+    return {
+      players,
+      loteriaRound: 1,
+      impostorRound: 1,
+      impostorCount: 1,
+      turnIndex: 0,
+    };
+  }
+
+  function init(roomCode) {
+    const saved = COPA.Net.loadState(roomCode);
+    state = saved && saved.players ? saved : defaultState();
+    COPA.PLAYERS_CATALOG.forEach((p) => {
+      if (!state.players[p.id]) state.players[p.id] = { points: 0, mezcales: 0, pos: 1 };
+    });
+  }
+
+  function persist() {
+    COPA.Net.saveState(COPA.App.getRoom(), state);
+  }
+
+  function getState() {
+    return state;
+  }
+
+  function getById(id) {
+    return COPA.PLAYERS_CATALOG.find((p) => p.id === id) || COPA.PLAYERS_CATALOG[0];
+  }
+
+  function addPoints(id, delta) {
+    if (!state.players[id]) return;
+    state.players[id].points += delta;
+    persist();
+    COPA.Audio.playSfx(delta >= 0 ? "click" : "snake");
+    renderScoreboard();
+    if (COPA.Extras) COPA.Extras.renderCeremonia();
+  }
+
+  function addMezcal(id, delta) {
+    if (!state.players[id]) return;
+    state.players[id].mezcales = Math.max(0, state.players[id].mezcales + delta);
+    persist();
+    if (delta > 0) COPA.Audio.playSfx("mezcal");
+    renderMezcalimetro();
+    if (COPA.Extras) COPA.Extras.renderCeremonia();
+  }
+
+  function setPos(id, pos) {
+    if (!state.players[id]) return;
+    state.players[id].pos = Math.max(1, Math.min(64, pos));
+    persist();
+  }
+
+  function resetPositions() {
+    COPA.PLAYERS_CATALOG.forEach((p) => { state.players[p.id].pos = 1; });
+    state.turnIndex = 0;
+    persist();
+  }
+
+  function resetAllScores() {
+    if (!confirm("¿Reiniciar todos los puntos y mezcales de esta sala a 0?")) return;
+    state = defaultState();
+    persist();
+    renderScoreboard();
+    renderMezcalimetro();
+    if (COPA.Serpientes) COPA.Serpientes.renderHost();
+    if (COPA.Extras) COPA.Extras.renderCeremonia();
+  }
+
+  function getSortedByPoints() {
+    return COPA.PLAYERS_CATALOG
+      .map((p) => ({ ...p, ...state.players[p.id] }))
+      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+  }
+
+  function mezcalLevel(n) {
+    if (n === 0) return "🥤 Sobrio";
+    if (n <= 2) return "😊 Calentando motores";
+    if (n <= 4) return "🔥 En modo brindis";
+    if (n <= 6) return "🎉 Alma de la fiesta";
+    return "👑 Leyenda del Mezcal";
+  }
+
+  function renderScoreboard() {
+    const el = document.getElementById("tab-marcador");
+    if (!el) return;
+    const sorted = getSortedByPoints();
+    el.innerHTML = `
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h2>🏅 Marcador Oficial (Solo TV)</h2>
+          <button class="btn btn-sm btn-danger" onclick="COPA.Players.resetAllScores()">Reiniciar Sala</button>
+        </div>
+        <div class="score-list">
+          ${sorted.map((p, i) => `
+            <div class="score-row">
+              <div class="score-left">
+                <span class="rank-num">${i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1}</span>
+                <img class="avatar-sm" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
+                <div>
+                  <strong>${p.name} ${p.locked ? "🔒" : ""}</strong>
+                  <div style="font-size:0.78rem;color:var(--muted);">Tablero: Casilla ${p.pos} • 🥃 ${p.mezcales}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="score-pts">${p.points} pts</span>
+                <div class="score-btns">
+                  <button class="btn btn-xs btn-danger" onclick="COPA.Players.addPoints('${p.id}', -10)">-10</button>
+                  <button class="btn btn-xs btn-outline" onclick="COPA.Players.addPoints('${p.id}', -5)">-5</button>
+                  <button class="btn btn-xs btn-green" onclick="COPA.Players.addPoints('${p.id}', 10)">+10</button>
+                  <button class="btn btn-xs btn-gold" onclick="COPA.Players.addPoints('${p.id}', 30)">+30</button>
+                </div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMezcalimetro() {
+    const el = document.getElementById("tab-mezcal");
+    if (!el) return;
+    const list = COPA.PLAYERS_CATALOG
+      .map((p) => ({ ...p, ...state.players[p.id] }))
+      .sort((a, b) => b.mezcales - a.mezcales);
+    const total = list.reduce((acc, p) => acc + p.mezcales, 0);
+
+    el.innerHTML = `
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h2>🥃 Mezcalímetro Familiar</h2>
+          <span class="badge-gold">Total de la noche: ${total} tragos</span>
+        </div>
+        <div class="score-list">
+          ${list.map((p) => `
+            <div class="score-row">
+              <div class="score-left">
+                <img class="avatar-sm" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
+                <div>
+                  <strong>${p.name}</strong>
+                  <div style="font-size:0.8rem;color:var(--muted);">${mezcalLevel(p.mezcales)}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="score-pts">🥃 ${p.mezcales}</span>
+                <button class="btn btn-xs btn-outline" onclick="COPA.Players.addMezcal('${p.id}', -1)">-1</button>
+                <button class="btn btn-xs btn-gold" onclick="COPA.Players.addMezcal('${p.id}', 1)">+1 Salud</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  return {
+    init,
+    persist,
+    getState,
+    getById,
+    addPoints,
+    addMezcal,
+    setPos,
+    resetPositions,
+    resetAllScores,
+    getSortedByPoints,
+    renderScoreboard,
+    renderMezcalimetro,
+  };
+})();
