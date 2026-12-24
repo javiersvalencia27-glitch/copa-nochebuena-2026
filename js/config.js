@@ -3,8 +3,14 @@ window.COPA = window.COPA || {};
 COPA.CONFIG = {
   HOST_PIN: "2412",
   DEFAULT_ROOM: "NAVI26",
-  GAS_SYNC_URL: "", // Opcional: pega aquí tu URL de Google Apps Script si luego deseas respaldo remoto
-  DICE_COOLDOWN_SEC: 12,
+  BOARD_SIZE: 36, // 6x6 rápido para 11 jugadores
+  UNLOCK_CODES: {
+    serpientes: "2222",
+    impostor: "3333",
+    secretos: "4444",
+  },
+  DICE_COOLDOWN_SEC: 6,
+  GAS_SYNC_URL: "",
   IMG_PATH: "assets/img/",
   EVENTS_PATH: "assets/img/eventos/",
   AUDIO_CARDS_PATH: "assets/audio/cards/",
@@ -14,7 +20,7 @@ COPA.CONFIG = {
 COPA.CARDS = [
   { id: 1,  slug: "01_el_brazos_cortos", name: "El Brazos Cortos", phrase: "¡El Brazos Cortos!... Con su loseta en la mano, ¡usen el formato, hermano!" },
   { id: 2,  slug: "02_la_enfermera", name: "La Enfermera", phrase: "¡La Enfermera!... Con cofia y paciencia, solo hace antigüedad." },
-  { id: 3,  slug: "03_el_beco", alt: "03_el_beco_el_chino", name: "El Beco, el Chino", phrase: "¡El Beco, el Chino!... Calladito en su esquina, te da jaque mate sin hablar." },
+  { id: 3,  slug: "03_el_beco_chino", name: "El Beco, el Chino", phrase: "¡El Beco, el Chino!... Calladito en su esquina, te da jaque mate sin hablar." },
   { id: 4,  slug: "04_la_nutriologa", name: "La Nutrióloga", phrase: "¡La Nutrióloga!... Te revisa el plato: eso no se puede comer." },
   { id: 5,  slug: "05_la_no_sabo_queen", name: "La No Sabo Queen", phrase: "¡La No Sabo Queen!... Verde, rosa y altísima: ¿qué pelea, qué pelea?" },
   { id: 6,  slug: "06_la_churpiana", name: "La Churpiana", phrase: "¡La Churpiana!... Con pasaporte en mano y agenda lista: ¡Enough!" },
@@ -23,7 +29,7 @@ COPA.CARDS = [
   { id: 9,  slug: "09_la_mina_fuetazo", name: "La Mina Fuetazo", phrase: "¡La Mina Fuetazo!... Risa de bruja y carácter: ¡ahí viene el fuetazo!" },
   { id: 10, slug: "10_el_chaneke", name: "El Chaneke", phrase: "¡El Chaneke!... ¡A no ma! Siempre lista para el chisme y los perritos." },
   { id: 11, slug: "11_el_javi_matematico", name: "El Javi Matemático", phrase: "¡El Javi Matemático!... Pide cinco minutos de silencio y saca una ecuación." },
-  { id: 12, slug: "12_el_formato_60x60", alt: "12_el_formato_sesenta_por_sesenta", name: "El Formato 60×60", phrase: "¡El Formato sesenta por sesenta!... Porcelanato fino, si no cuadra no se instala." },
+  { id: 12, slug: "12_el_formato_60x60", name: "El Formato 60×60", phrase: "¡El Formato sesenta por sesenta!... Porcelanato fino, si no cuadra no se instala." },
   { id: 13, slug: "13_el_mil_quinientos", name: "El Mil Quinientos", phrase: "¡El Mil Quinientos!... ¿Cuánto cuestas? La cifra prohibida de la familia." },
   { id: 14, slug: "14_el_bano_equivocado", name: "El Baño Equivocado", phrase: "¡El Baño Equivocado!... Entró con fe intacta, y salió pidiendo perdón." },
   { id: 15, slug: "15_el_auto_en_neutral", name: "El Auto en Neutral", phrase: "¡El Auto en Neutral!... Ponle el freno de mano o corre el suegro." },
@@ -45,7 +51,7 @@ COPA.CARDS = [
   { id: 31, slug: "31_el_tecojote", name: "El Tecojote", phrase: "¡El Tecojote!... Palabra secreta que sabe a ponche caliente." },
   { id: 32, slug: "32_el_jijiripi", name: "El Jijiripi", phrase: "¡El Jijiripi!... Nadie sabe qué significa, pero da risa." },
   { id: 33, slug: "33_el_cafecito", name: "El Cafecito", phrase: "¡El Cafecito!... Indispensable para aguantar hasta el brindis." },
-  { id: 34, slug: "34_las_cinco_vueltas", name: "Las Cinco Vueltas", phrase: "¡Las Cinco Vueltas!... Alrededor de la mesa hasta perder el norte." },
+  { id: 34, slug: "34_las_5_vueltas", name: "Las 5 Vueltas", phrase: "¡Las Cinco Vueltas!... Alrededor de la mesa hasta perder el norte." },
   { id: 35, slug: "35_el_ajedrez", name: "El Ajedrez", phrase: "¡El Ajedrez!... Pura estrategia silenciosa en la mesa." },
   { id: 36, slug: "36_las_tlayudas", name: "Las Tlayudas", phrase: "¡Las Tlayudas!... Directo desde Oaxaca con buen asiento." },
   { id: 37, slug: "37_huatulco", name: "Huatulco", phrase: "¡Huatulco!... Sol, playa y drama en el viaje familiar." },
@@ -69,87 +75,162 @@ COPA.CARDS = [
 ];
 
 COPA.PLAYERS_CATALOG = [
-  { id: "p01", cardId: 1,  name: "El Brazos Cortos", short: "BC", locked: false },
+  { id: "p01", cardId: 1,  name: "Mayo (Brazos Cortos)", short: "MA", locked: false },
   { id: "p02", cardId: 2,  name: "La Enfermera", short: "EN", locked: false },
-  { id: "p03", cardId: 3,  name: "El Beco", short: "BE", locked: false },
+  { id: "p03", cardId: 3,  name: "Víctor (El Beco)", short: "BE", locked: false },
   { id: "p04", cardId: 4,  name: "La Nutrióloga", short: "NU", locked: false },
   { id: "p05", cardId: 5,  name: "La No Sabo Queen", short: "NS", locked: false },
-  { id: 6 === 6 ? "p06" : "p06", cardId: 6, name: "Ariana (Churpiana)", short: "AR", locked: false },
-  { id: "p07", cardId: 7,  name: "María con Muletas", short: "MA", locked: false },
-  { id: "p08", cardId: 8,  name: "Benito Bodoque", short: "BB", locked: false },
-  { id: "p09", cardId: 9,  name: "Mina (Fuetazo)", short: "MI", locked: false },
+  { id: "p06", cardId: 6,  name: "Ariana (Churpiana)", short: "AR", locked: false },
+  { id: "p07", cardId: 7,  name: "Susana (Muletas)", short: "SU", locked: false },
+  { id: "p08", cardId: 8,  name: "Lalo (Benito Bodoque)", short: "LA", locked: false },
+  { id: "p09", cardId: 9,  name: "Mirna (Fuetazo)", short: "MI", locked: false },
   { id: "p10", cardId: 10, name: "Eli (El Chaneke)", short: "EL", locked: false },
   { id: "p11", cardId: 11, name: "Javier", short: "JA", locked: true },
 ];
 
 COPA.EVENTS = {
-  escalera:    { img: "evt_escalera.webp",     badge: "🪜 ESCALERA",     title: "¡Sube como espuma!" },
-  serpiente:   { img: "evt_serpiente.webp",    badge: "🐍 SERPIENTE",    title: "¡Resbalón navideño!" },
-  pisoton:     { img: "evt_pisoton.webp",      badge: "👟 PISOTÓN",      title: "¡Quítate que ahí te voy!" },
-  piso_roto:   { img: "evt_piso_roto.webp",    badge: "💥 PISO ROTO",    title: "¡Faltó formato 60×60!" },
-  chascarrillo:{ img: "evt_chascarrillo.webp", badge: "😂 CHASCARRILLO", title: "Hora del chisme familiar" },
-  reto:        { img: "evt_reto.webp",         badge: "🔥 RETO EXPRÉS",  title: "¡Cumple o tómate un mezcal!" },
-  quiz:        { img: "evt_quiz.webp",         badge: "🧠 QUIZ FAMILIAR",title: "Pregunta de Nochebuena" },
-  mezcal:      { img: "evt_mezcal.webp",       badge: "🥃 MEZCALITO",    title: "¡Salud para toda la mesa!" },
-  campeon:     { img: "evt_campeon.webp",      badge: "👑 CAMPEÓN",      title: "¡Llegó a la meta!" },
+  escalera:     { img: "evt_escalera",     badge: "🪜 ESCALERA",      title: "¡Sube como espuma!" },
+  serpiente:    { img: "evt_serpiente",    badge: "🐍 SERPIENTE",     title: "¡Resbalón navideño!" },
+  pisoton:      { img: "evt_pisoton",      badge: "👟 PISOTÓN",       title: "¡Quítate que ahí te voy!" },
+  piso_roto:    { img: "evt_piso_roto",    badge: "💥 PISO ROTO",     title: "¡Faltó formato 60×60!" },
+  chascarrillo: { img: "evt_chascarrillo", badge: "😂 CHASCARRILLO",  title: "Hora del chisme familiar" },
+  reto:         { img: "evt_reto",         badge: "🔥 RETO EXPRÉS",   title: "¡Cumple o tómate un mezcal!" },
+  quiz:         { img: "evt_quiz",         badge: "🧠 QUIZ FAMILIAR", title: "Pregunta de Nochebuena" },
+  mezcal:       { img: "evt_mezcal",       badge: "🥃 MEZCALITO",     title: "¡Salud para toda la mesa!" },
+  campeon:      { img: "evt_campeon",      badge: "👑 CAMPEÓN",       title: "¡Llegó a la meta!" },
 };
 
 COPA.CONTENT = {
   chascarrillos: [
-    "Cuenta en 20 segundos tu mejor recuerdo del viaje a Oaxaca y Huatulco.",
-    "Confiesa cuál ha sido el peor regalo de intercambio que te ha tocado.",
-    "Di quién de la mesa siempre se lleva los tuppers y nunca los devuelve.",
-    "Imita por 5 segundos a la persona sentada a tu izquierda.",
-    "Narra el momento más dramático que recuerdes en un viaje familiar.",
-    "Di una cosa por la que estés agradecido con la familia este 2026.",
+    "Dato familiar: en esta cena navideña vamos a tener a un dinosaurio y a Woody en la misma mesa.",
+    "Broma interna: Mayo tiene sus brazos cortos, el suegro es gruñón si no lo escuchan y la suegra tiene huesos de cristal.",
+    "Confiesa en 15 segundos quién de la mesa siempre pregunta: '¿Quién te cortó o pintó tu cabello?'",
+    "Cuenta rápido cómo fue que alguien dijo '¡¿Quéee peleaaaan?!' y se armó el drama.",
+    "Di quién de la familia se va a quedar dormido primero hoy (¿será Lalo otra vez?).",
+    "Menciona el momento más chistoso del viaje a Huatulco y Oaxaca.",
   ],
   retos: [
-    "Baila 10 segundos de 'El Gallinazo' o cede 1 casilla.",
-    "Haz un brindis rimado mencionando a Selim, Nala o Rutila.",
-    "Di 'El Jijiripi toma ponche con tecojote' tres veces rápido sin trabarte.",
-    "Nombra 5 platillos navideños en 7 segundos.",
-    "Canta el coro de 'Los peces en el río' con voz dramática.",
-    "Choca los cinco con toda la mesa en menos de 10 segundos.",
+    "Baila 10 segundos de 'El Gallinazo' frente a todos.",
+    "Si no tomas un mini trago de mezcal, retrocedes 2 casillas.",
+    "Da 5 vueltas completas alrededor de la mesa.",
+    "Reto de miradas con la persona de enfrente: ¡quien se ría primero pierde!",
+    "Da vueltas hasta marearte un poquito (con trago de mezcal).",
+    "Camina por la sala imitando a Selim con su patita deschavetada.",
+    "Haz una llamada falsa a alguien de tus contactos y pídele un consejo navideño.",
+    "Canta un pedacito de una canción de Dani Flow sin reírte.",
   ],
   quizzes: [
-    { q: "¿Cuál es la cifra prohibida que hace hablar hasta al más callado?", a: "Mil quinientos ($1,500)" },
-    { q: "¿Qué medida exacta exige el formato de loseta de la familia?", a: "60 × 60" },
-    { q: "¿Cuál de las tres perritas chihuahua nació en 2026?", a: "Rutila" },
-    { q: "¿Qué ciudad europea vio correr por el aeropuerto con pasaporte en mano?", a: "Frankfurt" },
-    { q: "¿Qué fruta lleva la carta número 54 de nuestra Lotería?", a: "El Maracuyá" },
-    { q: "¿Cuántas casillas tiene un tablero de 8 × 8?", a: "64 casillas" },
+    { q: "¿Cuánto cuestas?", a: "$1,500 (Mil quinientos)" },
+    { q: "¿Quién de la familia no come nada de sal?", a: "Ariana" },
+    { q: "¿Quién de la familia es el más seri@?", a: "Chino (Víctor)" },
+    { q: "¿Cuál fue el primer viaje en familia?", a: "Acapulco" },
+    { q: "¿Quién es el primero en caer dormido en la mesa?", a: "Lalo" },
+    { q: "¿Qué similitud hay entre Susi y Selim?", a: "Siempre andan con una patita deschavetada" },
+    { q: "¿Qué medida exacta exige el formato de porcelanato?", a: "60 × 60" },
   ],
   impostorWords: [
-    "Tlayudas", "Huatulco", "Mezcal", "Formato 60×60", "Romeritos",
-    "Ponche", "Piñata", "Bacalao", "Recalentado", "Tupper Perdido",
-    "Extintor", "Aguinaldo", "Selim", "Nala", "Rutila",
-    "El Gallinazo", "Cafecito", "Doce Uvas", "Pavo Seco", "Posada",
-    "Ajedrez", "Mil Quinientos", "Frankfurt", "Maracuyá",
+    "Encajoso", "Sarcasmo", "Nala", "Selim", "Pinky",
+    "¿Qué pelea?", "Huatulco", "1500", "Cafecito", "Innombrables",
+    "Tecojote", "Jijiripi", "Nico Hülkenberg", "Tacos", "Carnita asada",
+    "Ripinga", "Tuano", "Tlayudas", "Formato 60×60", "Fuetazo",
+    "Maracuyá", "El Gallinazo", "Pasaporte", "Extintor",
+  ],
+  // 19 preguntas reales de la encuesta familiar (Google Sheets)
+  mostLikely: [
+    "¿Quién es más probable que se tome una cerveza primero?",
+    "¿Quién es más probable que regañe a Lalo?",
+    "¿Quién es más probable que azote las puertas?",
+    "¿Quién es más probable que diga cosas sin sentido?",
+    "¿Quién es más probable que diga groserías a los demás?",
+    "¿Quién es más probable que sonría o muestre euforia por todo?",
+    "¿Quién es más probable que se duerma en la mesa?",
+    "¿Quién es más probable que se haga viral en TikTok por accidente?",
+    "¿Quién es más probable que se ría en un momento súper serio o incómodo?",
+    "¿Quién es más probable que hable solo en voz alta mientras hace sus cosas?",
+    "¿Quién es más probable que tire algo en la mesa?",
+    "¿Quién es más probable que grite de alegría?",
+    "¿Quién es más probable que sea el más enojón?",
+    "¿Quién es más probable que sea interrumpido todo el tiempo?",
+    "¿Quién es más probable que se ría como bruja?",
+    "¿Quién es más probable que no se bañe en el día?",
+    "¿Quién es más probable que mande a la chinita poblana a todos?",
+    "¿Quién es más probable que se coma la comida de otros?",
+    "¿Quién es más probable que se duerma en cualquier lado?",
+  ],
+  // Secretos, manías, propósitos y anécdotas precargados del Google Sheets
+  vaultSecrets: [
+    { cat: "🤫 Confesión", author: "Lalo", playerId: "p08", text: "Un día entré al baño de damas por error." },
+    { cat: "🎯 Propósito fallido", author: "Lalo", playerId: "p08", text: "Propósito que ni intenté este año: bajar de peso." },
+    { cat: "🤪 Manía secreta", author: "Lalo", playerId: "p08", text: "Mi manía secreta es comerme las uñas." },
+
+    { cat: "🤫 Confesión", author: "Javier", playerId: "p11", text: "Una vez dejé el automóvil en neutral y atropellé a mi suegro." },
+    { cat: "🎯 Propósito fallido", author: "Javier", playerId: "p11", text: "Propósito que nunca cumplí este año: estudiar otro idioma de programación." },
+    { cat: "🤪 Manía secreta", author: "Javier", playerId: "p11", text: "Mi gusto culposo es comerme las pepitas con todo y cáscara." },
+    { cat: "🎉 Anécdota", author: "Javier", playerId: "p11", text: "En el último viaje familiar casi termino odiando a todos." },
+
+    { cat: "🤫 Confesión", author: "Giovanna", playerId: "", text: "Casi nadie lo sabe, pero no me gustan los abrazos." },
+    { cat: "🎯 Propósito fallido", author: "Giovanna", playerId: "", text: "Propósito que no cumplí este año: vender mi casa." },
+    { cat: "🤪 Manía secreta", author: "Giovanna", playerId: "", text: "Mi manía secreta es tender la ropa ordenada por tamaño." },
+    { cat: "🎉 Anécdota", author: "Giovanna", playerId: "", text: "Anécdota de fiesta: que me puse borracha jiji." },
+
+    { cat: "🤫 Confesión", author: "Mayo", playerId: "p01", text: "Cuando ya nos despedíamos de nuestra estancia, mi chino se lanzó a la alberca y ni me di cuenta." },
+    { cat: "🎯 Propósito fallido", author: "Mayo", playerId: "p01", text: "Propósito que nunca cumplí: hacer ejercicio ininterrumpido." },
+    { cat: "🤪 Manía secreta", author: "Mayo", playerId: "p01", text: "Mi manía secreta es tronar mi esternón." },
+    { cat: "🎉 Anécdota", author: "Mayo", playerId: "p01", text: "Cuando gané el moño de boda de mi hermano estaba seguro de ganarlo sin problema… y así fue." },
+
+    { cat: "🤫 Confesión", author: "Víctor (Chino)", playerId: "p03", text: "Sé imitar al Chabelo diciendo 'yo lo agarro a golpes', escribo poemas a veces y tengo una canción de secundaria que nadie en la familia ha escuchado." },
+    { cat: "🎯 Propósito fallido", author: "Víctor (Chino)", playerId: "p03", text: "Propósito fallido: estudiar para los exámenes de verdad en lugar de memorizar todo." },
+    { cat: "🤪 Manía secreta", author: "Víctor (Chino)", playerId: "p03", text: "Analizo en exceso cualquier objeto en miniatura y mi gusto culposo son los animes de romance." },
+    { cat: "🎉 Anécdota de fiesta", author: "Víctor (Chino)", playerId: "p03", text: "En secundaria fui a la fiesta de una amiga que me quería ligar, pero yo solo fui a comer pozole y ver videos; capté las indirectas 1 año después." },
+    { cat: "🎉 Anécdota de viaje", author: "Víctor (Chino)", playerId: "p03", text: "En Chapultepec le aventamos un limón a un brujo haciendo rituales, se espantó, se cayó y salimos corriendo." },
+
+    { cat: "🤫 Confesión", author: "Mirna", playerId: "p09", text: "Estaba pintando y en lugar de agarrar la brocha moví la lata de pintura y me la tiré en la cabeza." },
+    { cat: "🎯 Propósito fallido", author: "Mirna", playerId: "p09", text: "Propósito que nunca cumplí: poner mi casa en regla." },
+    { cat: "🤪 Manía secreta", author: "Mirna", playerId: "p09", text: "Bailar cuando hago limpieza… y después ya no hacer nada." },
+    { cat: "🎉 Anécdota navideña", author: "Mirna", playerId: "p09", text: "Una Navidad dejé las ensaladas en el piso del carro, mi hijo pequeño las pisó, solo quité lo de encima y así nos las comimos toda la familia." },
+
+    { cat: "🤫 Confesión", author: "Susana", playerId: "p07", text: "Haciendo la primera comunión ya grande, al estornudar se me salió el moco justo al recibir la hostia y nadie lo supo." },
+    { cat: "🎯 Propósito fallido", author: "Susana", playerId: "p07", text: "Propósito que no cumplí este año: tomar clases de inglés." },
+    { cat: "🤪 Manía secreta", author: "Susana", playerId: "p07", text: "Mi gusto culposo / manía secreta es bailar en secreto." },
+    { cat: "🎉 Anécdota de viaje", author: "Susana", playerId: "p07", text: "En un viaje muy creída que podía cargar mucho, me ganó el peso, caí, al levantarme reboté con el extintor y volví a caer mientras todos solo se reían." },
+
+    { cat: "🤫 Confesión", author: "Ariana", playerId: "p06", text: "Tengo una relación tóxica con los horarios: armo agendas milimétricas para todo y aun así me pierdo en mis propios tiempos." },
+    { cat: "🎯 Propósito fallido", author: "Ariana", playerId: "p06", text: "Propósito fallido: aprender a cocinar algo más elaborado (y no, ni lo intenté)." },
+    { cat: "🤪 Manía secreta", author: "Ariana", playerId: "p06", text: "Mi manía secreta es ponerme perfume para dormir." },
+    { cat: "🎉 Anécdota de viaje", author: "Ariana", playerId: "p06", text: "En Frankfurt casi pierdo el vuelo a Milán y me tocó correr con la maleta de mano como en carrera de obstáculos." },
+
+    { cat: "🤫 Confesión", author: "Eli", playerId: "p10", text: "Confesión directa y sin filtros: soy bien pedorra." },
+    { cat: "🎯 Propósito fallido", author: "Eli", playerId: "p10", text: "Propósito que nunca cumplí (y ni intenté): no enojarme." },
+    { cat: "🤪 Manía secreta", author: "Eli", playerId: "p10", text: "Mi manía secreta más rara es olerle las patas a mis perros." },
+    { cat: "🎉 Anécdota navideña", author: "Eli", playerId: "p10", text: "Una vez pasé el 25 de diciembre en urgencias." },
   ],
 };
 
 COPA.pad2 = (n) => String(n).padStart(2, "0");
-
 COPA.getCardById = (id) => COPA.CARDS.find((c) => c.id === Number(id)) || COPA.CARDS[0];
 
 COPA.imgFallbackSvg = (label) => {
   const safe = String(label || "🎴").slice(0, 18);
   return `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240">
-      <rect width="180" height="240" rx="14" fill="#18261f"/>
-      <rect x="8" y="8" width="164" height="224" rx="10" fill="none" stroke="#f5c542" stroke-width="3"/>
-      <text x="90" y="110" text-anchor="middle" font-size="42">🎄</text>
-      <text x="90" y="158" text-anchor="middle" fill="#f5c542" font-family="sans-serif" font-weight="bold" font-size="14">${safe}</text>
+      <rect width="180" height="240" rx="14" fill="#211530"/>
+      <rect x="8" y="8" width="164" height="224" rx="10" fill="none" stroke="#ffca3a" stroke-width="3"/>
+      <text x="90" y="108" text-anchor="middle" font-size="42">🎄</text>
+      <text x="90" y="158" text-anchor="middle" fill="#ffca3a" font-family="sans-serif" font-weight="bold" font-size="14">${safe}</text>
     </svg>`
   )}`;
 };
 
+COPA.cardImgSrc = (cardId) => `${COPA.CONFIG.IMG_PATH}${COPA.getCardById(cardId).slug}.webp`;
+
 COPA.handleCardImgError = (imgEl, cardId) => {
   const card = COPA.getCardById(cardId);
   const step = Number(imgEl.dataset.fb || 0);
-  const candidates = [];
-  if (card.alt) candidates.push(`${COPA.CONFIG.IMG_PATH}${card.alt}.webp`);
-  candidates.push(`${COPA.CONFIG.IMG_PATH}${COPA.pad2(card.id)}.webp`);
+  const candidates = [
+    `${COPA.CONFIG.IMG_PATH}${card.slug}.png`,
+    `${COPA.CONFIG.IMG_PATH}${card.slug}.jpg`,
+    `${COPA.CONFIG.IMG_PATH}${COPA.pad2(card.id)}.webp`,
+  ];
   if (step < candidates.length) {
     imgEl.dataset.fb = String(step + 1);
     imgEl.src = candidates[step];
@@ -159,7 +240,7 @@ COPA.handleCardImgError = (imgEl, cardId) => {
   }
 };
 
-COPA.cardImgSrc = (cardId) => {
-  const card = COPA.getCardById(cardId);
-  return `${COPA.CONFIG.IMG_PATH}${card.slug}.webp`;
+COPA.eventImgSrc = (eventKey) => {
+  const ev = COPA.EVENTS[eventKey];
+  return ev ? `${COPA.CONFIG.EVENTS_PATH}${ev.img}.webp` : "";
 };
