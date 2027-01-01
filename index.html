@@ -5,6 +5,36 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Copa Nochebuena 2026</title>
   <link rel="stylesheet" href="css/styles.css?v=2026_31b" />
+  <style>
+    .tally-grid {
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)) !important;
+      gap: 8px !important;
+    }
+    .tally-chip {
+      color: #ffffff !important;
+      background: rgba(255, 255, 255, 0.10) !important;
+      border: 1px solid rgba(255, 255, 255, 0.24) !important;
+      padding: 8px 10px !important;
+    }
+    .tally-chip:hover {
+      background: rgba(255, 202, 58, 0.18) !important;
+      border-color: var(--gold) !important;
+    }
+    .tally-chip-name {
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      font-size: 0.9rem !important;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    }
+    .tally-chip.leading {
+      background: rgba(255, 202, 58, 0.22) !important;
+      border-color: var(--gold) !important;
+      color: #ffffff !important;
+    }
+    .tally-chip.leading .tally-chip-name {
+      color: #ffea9c !important;
+    }
+  </style>
 </head>
 <body>
   <div class="papel-picado" aria-hidden="true"></div>
