@@ -82,7 +82,7 @@ COPA.Serpientes = (() => {
       const c1y = a.y + dy * 0.33 + py;
       const c2x = a.x + dx * 0.66 - px;
       const c2y = a.y + dy * 0.66 - py;
-      const d = `M ${a.x}${a.y} C ${c1x}${c1y}, ${c2x}${c2y}, ${b.x}${b.y}`;
+      const d = `M ${a.x} ${a.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${b.x} ${b.y}`;
 
       parts.push(`<path d="${d}" fill="none" stroke="#22060c" stroke-width="11" stroke-linecap="round" opacity="0.65"/>`);
       parts.push(`<path d="${d}" fill="none" stroke="#ff4d6d" stroke-width="7" stroke-linecap="round" opacity="0.92"/>`);
@@ -113,12 +113,62 @@ COPA.Serpientes = (() => {
   function shuffleTurnOrder() {
     const st = COPA.Players.getState();
     const ids = COPA.PLAYERS_CATALOG.map((p) => p.id);
-    st.turnOrder = COPA.Net.seededShuffle(ids, `TURN_ORDER::${Date.now()}::${Math.random()});
+    st.turnOrder = COPA.Net.seededShuffle(ids, `TURN_ORDER::${Date.now()}::${Math.random()}`);
     st.turnIndex = 0;
     COPA.Players.persist();
     COPA.Audio.playSfx("dice");
     const first = COPA.Players.getById(st.turnOrder[0]);
-    lastLog = `🔀 ¡Orden sorteado al azar! Abre el juego: ${first.name}.`; renderHost(); }  function moveTurnOrder(idx, delta) { const order = getTurnOrder(); const next = idx + delta; if (next < 0 \vert{}\vert{} next >= order.length) return; [order[idx], order[next]] = [order[next], order[idx]]; COPA.Players.persist(); COPA.Audio.playSfx("click"); renderHost(); }  function unlockFromHost() { COPA.Players.setGameUnlocked("serpientes", true); COPA.Audio.playSfx("unlock"); COPA.App.refreshHostNavLocks(); renderHost(); }  function selectTurn(idx) { const st = COPA.Players.getState(); st.turnIndex = idx; COPA.Players.persist(); COPA.Audio.playSfx("click"); renderHost(); }  function rollRandomHost() { moveCurrent(Math.floor(Math.random() * 6) + 1); }  function moveCurrent(steps) { const st = COPA.Players.getState(); const orderIds = getTurnOrder(); const activeId = orderIds[st.turnIndex \% orderIds.length]; const player = COPA.Players.getById(activeId); const from = st.players[player.id].pos; let to = Math.min(GOAL, from + steps);  COPA.Audio.playSfx("dice"); COPA.Players.setPos(player.id, to); lastLog = `🎲 ${player.name} sacó ${steps}: casilla${from} → ${to}.`;  if (to >= GOAL) { COPA.Audio.playSfx("fanfare"); COPA.Extras.launchConfetti(); COPA.App.openEventModal({ eventKey: "campeon", title: `👑 ¡${player.name} ganó Serpientes y Escaleras!`,
+    lastLog = `🔀 ¡Orden sorteado al azar! Abre el juego: ${first.name}.`;
+    renderHost();
+  }
+
+  function moveTurnOrder(idx, delta) {
+    const order = getTurnOrder();
+    const next = idx + delta;
+    if (next < 0 || next >= order.length) return;
+    [order[idx], order[next]] = [order[next], order[idx]];
+    COPA.Players.persist();
+    COPA.Audio.playSfx("click");
+    renderHost();
+  }
+
+  function unlockFromHost() {
+    COPA.Players.setGameUnlocked("serpientes", true);
+    COPA.Audio.playSfx("unlock");
+    COPA.App.refreshHostNavLocks();
+    renderHost();
+  }
+
+  function selectTurn(idx) {
+    const st = COPA.Players.getState();
+    st.turnIndex = idx;
+    COPA.Players.persist();
+    COPA.Audio.playSfx("click");
+    renderHost();
+  }
+
+  function rollRandomHost() {
+    moveCurrent(Math.floor(Math.random() * 6) + 1);
+  }
+
+  function moveCurrent(steps) {
+    const st = COPA.Players.getState();
+    const orderIds = getTurnOrder();
+    const activeId = orderIds[st.turnIndex % orderIds.length];
+    const player = COPA.Players.getById(activeId);
+    const from = st.players[player.id].pos;
+    let to = Math.min(GOAL, from + steps);
+
+    COPA.Audio.playSfx("dice");
+    COPA.Players.setPos(player.id, to);
+    lastLog = `🎲 ${player.name} sacó ${steps}: casilla ${from} → ${to}.`;
+
+    if (to >= GOAL) {
+      COPA.Audio.playSfx("fanfare");
+      COPA.Extras.launchConfetti();
+      COPA.App.openEventModal({
+        eventKey: "campeon",
+        title: `👑 ¡${player.name} ganó Serpientes y Escaleras!`,
         desc: `Llegó a la casilla ${GOAL}. Otórgale +30 puntos oficiales.`,
         actions: [
           { label: "🏆 Dar +30 pts", cls: "btn-gold", onClick: () => { COPA.Players.addPoints(player.id, 30); COPA.App.closeEventModal(); } },
@@ -163,10 +213,10 @@ COPA.Serpientes = (() => {
         const back = Math.max(1, to - 1);
         COPA.Players.setPos(victim.id, back);
         COPA.Audio.playSfx("snake");
-        lastLog += ` 👟 ¡Pisotón a ${victim.name} (baja a${back})!`;
+        lastLog += ` 👟 ¡Pisotón a ${victim.name} (baja a ${back})!`;
         COPA.App.openEventModal({
           eventKey: "pisoton",
-          title: `👟 ¡Pisotón de ${player.name} a${victim.name}!`,
+          title: `👟 ¡Pisotón de ${player.name} a ${victim.name}!`,
           desc: `${victim.name} retrocede 1 casilla hasta la <strong>${back}</strong>.`,
         });
       }
@@ -306,7 +356,8 @@ COPA.Serpientes = (() => {
       let evtKey = "";
 
       if (num === GOAL) { cls += " cell-meta"; badge = "👑 META"; evtKey = "campeon"; }
-      else if (LADDERS[num]) { cls += " cell-ladder"; badge = `🪜→${LADDERS[num]}`; evtKey = "escalera"; } else if (SNAKES[num]) { cls += " cell-snake"; badge = `🐍→${SNAKES[num]}`; evtKey = "serpiente"; }
+      else if (LADDERS[num]) { cls += " cell-ladder"; badge = `🪜→${LADDERS[num]}`; evtKey = "escalera"; }
+      else if (SNAKES[num]) { cls += " cell-snake"; badge = `🐍→${SNAKES[num]}`; evtKey = "serpiente"; }
       else if (SPECIALS[num] === "mezcal") { cls += " cell-mezcal"; badge = "🥃 +1"; evtKey = "mezcal"; }
       else if (SPECIALS[num] === "piso_roto") { cls += " cell-piso"; badge = "🕳️ -2"; evtKey = "piso_roto"; }
       else if (SPECIALS[num] === "chascarrillo") { cls += " cell-chascarrillo"; badge = "😂 CHISME"; evtKey = "chascarrillo"; }
@@ -322,7 +373,8 @@ COPA.Serpientes = (() => {
         <div class="${cls}">
           ${bgArt}
           <div class="cell-top">
-            <span class="cell-num">${num}</span>${badge ? `<span class="cell-badge">${badge}</span>` : ""}
+            <span class="cell-num">${num}</span>
+            ${badge ? `<span class="cell-badge">${badge}</span>` : ""}
           </div>
           <div class="cell-tokens">
             ${here.map((p) => `
@@ -337,3 +389,197 @@ COPA.Serpientes = (() => {
 
     el.innerHTML = `
       <div class="snakes-layout">
+        <div class="card-box board-card">
+          <div class="board-wrap">
+            <div class="board-6x6">${cellHtml}</div>
+            ${renderBoardOverlaySvg(order)}
+          </div>
+          <div class="board-legend">
+            <span>🪜 Escalera (sube)</span>
+            <span>🐍 Serpiente (baja)</span>
+            <span>🕳️ Hoyo/Piso roto (-2)</span>
+            <span>👟 Pisotón (-1)</span>
+            <span>🥃 Mezcal</span>
+            <span>🔥 Reto</span>
+            <span>🧠 Quiz</span>
+            <span>😂 Chisme</span>
+          </div>
+          <div style="margin-top:4px;font-size:0.82rem;color:var(--gold);font-weight:700;text-align:center;">${lastLog}</div>
+        </div>
+
+        <div class="card-box side-panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:6px;flex-wrap:wrap;">
+            <span class="badge-festive" style="margin:0;">🔑 Cód: ${COPA.CONFIG.UNLOCK_CODES.serpientes}</span>
+            <div style="display:flex;gap:5px;">
+              <button class="btn btn-xs btn-teal" onclick="COPA.Serpientes.shuffleTurnOrder()" title="Sortear orden de turnos al azar">🔀 Orden al Azar</button>
+              <button class="btn btn-xs btn-danger" onclick="COPA.Serpientes.resetBoard()">Reiniciar</button>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:9px;background:rgba(255,202,58,0.16);padding:8px 10px;border-radius:11px;border:1px solid var(--gold);">
+            <img class="avatar-sm" src="${COPA.cardImgSrc(activePlayer.cardId)}" onerror="COPA.handleCardImgError(this, ${activePlayer.cardId})" alt="${activePlayer.name}">
+            <div>
+              <strong style="font-size:0.92rem;">Turno: ${activePlayer.name}</strong>
+              <div style="font-size:0.76rem;color:var(--cyan);">Casilla ${st.players[activePlayer.id].pos} / ${GOAL}</div>
+            </div>
+          </div>
+
+          <div class="dice-pad">
+            ${[1, 2, 3, 4, 5, 6].map((n) => `
+              <button class="dice-btn" onclick="COPA.Serpientes.moveCurrent(${n})">${n}</button>
+            `).join("")}
+          </div>
+
+          <button class="btn btn-gold btn-sm" style="width:100%;" onclick="COPA.Serpientes.rollRandomHost()">
+            🎲 Tirar Dado al Azar en TV
+          </button>
+
+          <div class="turn-list">
+            ${orderIds.map((pid, i) => {
+              const p = COPA.Players.getById(pid);
+              return `
+                <div class="turn-row ${i === activeIdx ? "active-turn" : ""}" onclick="COPA.Serpientes.selectTurn(${i})">
+                  <div class="turn-info" style="min-width:0;">
+                    <span style="font-size:0.72rem;color:var(--gold);font-weight:900;width:16px;">${i + 1}.</span>
+                    <img class="avatar-sm" src="${COPA.cardImgSrc(p.cardId)}" onerror="COPA.handleCardImgError(this, ${p.cardId})" alt="${p.name}">
+                    <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.name}</span>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                    <button type="button" class="turn-move-btn" ${i === 0 ? "disabled" : ""} onclick="event.stopPropagation();COPA.Serpientes.moveTurnOrder(${i}, -1)" title="Subir turno">▲</button>
+                    <button type="button" class="turn-move-btn" ${i === orderIds.length - 1 ? "disabled" : ""} onclick="event.stopPropagation();COPA.Serpientes.moveTurnOrder(${i}, 1)" title="Bajar turno">▼</button>
+                    <span class="pill pill-dark">#${st.players[p.id].pos}</span>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function rollMobileDice() {
+    if (isRolling || Date.now() < lockUntil) return;
+    isRolling = true;
+    COPA.Audio.playSfx("dice");
+
+    const faceEl = document.getElementById("mobile-dice-face");
+    const btnEl = document.getElementById("btn-roll-mobile");
+    const statusEl = document.getElementById("dice-status-text");
+    if (btnEl) btnEl.disabled = true;
+    if (faceEl) faceEl.classList.add("rolling");
+    if (statusEl) statusEl.textContent = "Girando el dado...";
+
+    let ticks = 0;
+    const anim = setInterval(() => {
+      ticks += 1;
+      const tmp = Math.floor(Math.random() * 6) + 1;
+      if (faceEl) faceEl.textContent = DICE_GLYPHS[tmp];
+      if (ticks >= 8) {
+        clearInterval(anim);
+        const finalValue = Math.floor(Math.random() * 6) + 1;
+        rollCount += 1;
+        lastRoll = finalValue;
+        const timeStr = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        rollHistory.unshift({ num: rollCount, value: finalValue, time: timeStr });
+        rollHistory = rollHistory.slice(0, 5);
+        lockUntil = Date.now() + COPA.CONFIG.DICE_COOLDOWN_SEC * 1000;
+        isRolling = false;
+        renderMobile();
+      }
+    }, 70);
+  }
+
+  function startCooldownTick() {
+    if (lockTimer) clearInterval(lockTimer);
+    lockTimer = setInterval(() => {
+      const rem = lockUntil - Date.now();
+      const fill = document.getElementById("dice-cooldown-fill");
+      const label = document.getElementById("dice-lock-label");
+      const btn = document.getElementById("btn-roll-mobile");
+      if (rem <= 0) {
+        clearInterval(lockTimer);
+        lockTimer = null;
+        if (fill) fill.style.width = "0%";
+        if (label) label.textContent = "✅ Listo para tu siguiente turno";
+        if (btn) btn.disabled = false;
+      } else {
+        const pct = (rem / (COPA.CONFIG.DICE_COOLDOWN_SEC * 1000)) * 100;
+        if (fill) fill.style.width = `${pct}%`;
+        if (label) label.textContent = `🔒 Bloqueo anti-trampas: ${Math.ceil(rem / 1000)}s`;
+      }
+    }, 150);
+  }
+
+  function renderMobile() {
+    const el = document.getElementById("mtab-dado");
+    if (!el) return;
+
+    if (!COPA.App.isMobileGameUnlocked("serpientes")) {
+      el.innerHTML = `
+        <div class="dice-stage">
+          <div style="font-size:3rem;margin-bottom:8px;">🔒</div>
+          <h3 style="color:var(--gold);margin-bottom:6px;">Dado Bloqueado</h3>
+          <p class="subtitle-sm">Espera a que Javi inicie <strong>Serpientes 6×6</strong> en la TV y dicte el código.</p>
+          <button id="btn-unlock-dice" class="btn btn-gold btn-lg">🔓 Ingresar Código</button>
+        </div>
+      `;
+      document.getElementById("btn-unlock-dice").addEventListener("click", () => COPA.App.promptMobileUnlock("serpientes"));
+      return;
+    }
+
+    const locked = Date.now() < lockUntil;
+    const remSec = Math.max(0, Math.ceil((lockUntil - Date.now()) / 1000));
+    const faceText = lastRoll ? DICE_GLYPHS[lastRoll] : "🎲";
+
+    el.innerHTML = `
+      <div class="dice-stage">
+        <span class="badge-festive">DADO OFICIAL ANTI-TRAMPAS</span>
+        <div id="mobile-dice-face" class="dice-face" title="Toca para lanzar">${faceText}</div>
+        <p id="dice-status-text" style="font-weight:800;font-size:1.08rem;color:var(--gold);margin-bottom:4px;">
+          ${lastRoll ? `Tiro #${rollCount}: ¡Sacaste un ${lastRoll}!` : "Toca el dado o el botón para lanzar"}
+        </p>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:6px;">
+          ${lastRoll ? "Muéstrale este resultado a Javi para avanzar tu ficha en la TV." : "Se bloquea 6s tras cada tiro para evitar repeticiones."}
+        </p>
+        <p id="dice-lock-label" class="subtitle-sm" style="margin-bottom:4px;font-weight:700;">
+          ${locked ? `🔒 Bloqueo anti-trampas: ${remSec}s` : "✅ Listo para tu siguiente turno"}
+        </p>
+        <div class="cooldown-bar">
+          <div id="dice-cooldown-fill" class="cooldown-fill" style="width:${locked ? (remSec / COPA.CONFIG.DICE_COOLDOWN_SEC) * 100 : 0}%"></div>
+        </div>
+        <button id="btn-roll-mobile" class="btn btn-gold btn-lg" ${locked ? "disabled" : ""}>
+          🎲 Lanzar Dado
+        </button>
+
+        ${rollHistory.length > 0 ? `
+          <div style="margin-top:14px;text-align:left;background:rgba(255,255,255,0.05);padding:10px;border-radius:10px;">
+            <small style="color:var(--gold);font-weight:800;">Historial verificable:</small>
+            ${rollHistory.map((h) => `
+              <div style="font-size:0.82rem;color:var(--muted);margin-top:4px;">
+                Tiro #${h.num}: <strong style="color:#fff;">${h.value} ${DICE_GLYPHS[h.value]}</strong> <span style="opacity:0.75;">(${h.time})</span>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+      </div>
+    `;
+
+    document.getElementById("btn-roll-mobile").addEventListener("click", rollMobileDice);
+    document.getElementById("mobile-dice-face").addEventListener("click", rollMobileDice);
+    if (locked) startCooldownTick();
+  }
+
+  return {
+    shuffleTurnOrder,
+    moveTurnOrder,
+    unlockFromHost,
+    selectTurn,
+    moveCurrent,
+    rollRandomHost,
+    resetBoard,
+    renderHost,
+    rollMobileDice,
+    renderMobile,
+  };
+})();
