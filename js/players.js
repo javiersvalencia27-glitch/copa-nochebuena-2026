@@ -11,8 +11,10 @@ COPA.Players = (() => {
     return {
       players,
       loteriaRound: 1,
+      loteriaDeckMode: "bonus31",
       impostorRound: 1,
       impostorCount: 1,
+      impostorMode: "prima",
       turnIndex: 0,
       unlocked: {
         loteria: true,
@@ -67,6 +69,7 @@ COPA.Players = (() => {
     persist();
     if (delta > 0) COPA.Audio.playSfx("mezcal");
     renderMezcalimetro();
+    renderScoreboard();
     if (COPA.Extras) COPA.Extras.renderCeremonia();
   }
 
@@ -90,6 +93,7 @@ COPA.Players = (() => {
     COPA.App.refreshHostNavLocks();
     renderScoreboard();
     renderMezcalimetro();
+    if (COPA.Loteria) COPA.Loteria.renderHost();
     if (COPA.Serpientes) COPA.Serpientes.renderHost();
     if (COPA.Extras) {
       COPA.Extras.renderImpostorHost();
@@ -138,8 +142,10 @@ COPA.Players = (() => {
                 <div class="score-btns">
                   <button class="btn btn-xs btn-danger" onclick="COPA.Players.addPoints('${p.id}', -10)">-10</button>
                   <button class="btn btn-xs btn-outline" onclick="COPA.Players.addPoints('${p.id}', -5)">-5</button>
+                  <button class="btn btn-xs btn-outline" onclick="COPA.Players.addPoints('${p.id}', 5)">+5</button>
                   <button class="btn btn-xs btn-teal" onclick="COPA.Players.addPoints('${p.id}', 10)">+10</button>
-                  <button class="btn btn-xs btn-gold" onclick="COPA.Players.addPoints('${p.id}', 30)">+30</button>
+                  <button class="btn btn-xs btn-gold" onclick="COPA.Players.addPoints('${p.id}', 25)">+25</button>
+                  <button class="btn btn-xs btn-magenta" onclick="COPA.Players.addMezcal('${p.id}', 1)" title="Sumar 1 mezcal">🥃+1</button>
                 </div>
               </div>
             </div>
