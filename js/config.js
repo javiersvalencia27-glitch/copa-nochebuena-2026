@@ -1,6 +1,7 @@
 window.COPA = window.COPA || {};
 
 COPA.CONFIG = {
+  ASSET_VER: "2026_31",
   HOST_PIN: "2412",
   DEFAULT_ROOM: "NAVI26",
   BOARD_SIZE: 36, // 6x6 rápido para 11 jugadores
@@ -12,8 +13,12 @@ COPA.CONFIG = {
   DICE_COOLDOWN_SEC: 6,
   GAS_SYNC_URL: "",
   IMG_PATH: "assets/img/",
+  BONUS_IMG_PATH: "assets/img/bonus31/",
   EVENTS_PATH: "assets/img/eventos/",
   AUDIO_CARDS_PATH: "assets/audio/cards/",
+  AUDIO_CARDS_TURBO_PATH: "assets/audio/cards_turbo/",
+  AUDIO_BONUS_PATH: "assets/audio/bonus31/",
+  AUDIO_EVENTS_PATH: "assets/audio/eventos/",
   AUDIO_SFX_PATH: "assets/audio/sfx/",
 };
 
@@ -22,9 +27,9 @@ COPA.CARDS = [
   { id: 2,  slug: "02_la_enfermera", name: "La Enfermera", phrase: "¡La Enfermera!... Con cofia y paciencia, solo hace antigüedad." },
   { id: 3,  slug: "03_el_beco_chino", name: "El Beco, el Chino", phrase: "¡El Beco, el Chino!... Calladito en su esquina, te da jaque mate sin hablar." },
   { id: 4,  slug: "04_la_nutriologa", name: "La Nutrióloga", phrase: "¡La Nutrióloga!... Te revisa el plato: eso no se puede comer." },
-  { id: 5,  slug: "05_la_no_sabo_queen", name: "La No Sabo Queen", phrase: "¡La No Sabo Queen!... Verde, rosa y altísima: ¿qué pelea, qué pelea?" },
+  { id: 5,  slug: "05_la_no_sabo_queen", name: "La No Sabo Queen", phrase: "¡La No Sabo Queen!... Rosa, azul y altísima: ¿qué pelea, qué pelea?" },
   { id: 6,  slug: "06_la_churpiana", name: "La Churpiana", phrase: "¡La Churpiana!... Con pasaporte en mano y agenda lista: ¡Enough!" },
-  { id: 7,  slug: "07_maria_con_muletas", name: "María con Muletas", phrase: "¡María con Muletas!... Cuídenla del extintor, no se vaya a quebrar el pie." },
+  { id: 7,  slug: "07_maria_con_muletas", name: "Susana con Muletas", phrase: "¡Susana con Muletas!... Cuídenla del extintor, no se vaya a quebrar el pie." },
   { id: 8,  slug: "08_benito_bodoque", name: "Benito Bodoque", phrase: "¡Benito Bodoque!... Ya no va a decir nada... hasta que digan mil quinientos." },
   { id: 9,  slug: "09_la_mina_fuetazo", name: "La Mina Fuetazo", phrase: "¡La Mina Fuetazo!... Risa de bruja y carácter: ¡ahí viene el fuetazo!" },
   { id: 10, slug: "10_el_chaneke", name: "El Chaneke", phrase: "¡El Chaneke!... ¡A no ma! Siempre lista para el chisme y los perritos." },
@@ -74,13 +79,45 @@ COPA.CARDS = [
   { id: 54, slug: "54_el_maracuya", name: "El Maracuyá", phrase: "¡El Maracuyá!... Dulce, ácido y muy de la familia." },
 ];
 
+COPA.BONUS_31 = [
+  { id: 55, bonusKey: "b01", slug: "b01", name: "El Riñón de Repuesto", phrase: "¡El riñón de repuesto! ¡Sobra actitud!" },
+  { id: 56, bonusKey: "b02", slug: "b02", name: "Antigüedad del IMSS", phrase: "¡Antigüedad del IMSS! ¡Pensión moral!" },
+  { id: 57, bonusKey: "b03", slug: "b03", name: "Las Dos Vitrinas", phrase: "¡Las dos vitrinas! ¡Nadie sabe pa' qué!" },
+  { id: 58, bonusKey: "b04", slug: "b04", name: "El Palo de Brasil", phrase: "¡El palo de Brasil! ¡Sagrado y con luces!" },
+  { id: 59, bonusKey: "b05", slug: "b05", name: "Toro o Tesoro", phrase: "¡Toro o tesoro! ¡Tú dile que sí!" },
+  { id: 60, bonusKey: "b06", slug: "b06", name: "El Tinte Rebelde", phrase: "¡El tinte rebelde! ¡Mayo contra la brocha!" },
+  { id: 61, bonusKey: "b07", slug: "b07", name: "Las Rodillas Chuecas", phrase: "¡Rodillas chuecas! ¡Curva peligrosa!" },
+  { id: 62, bonusKey: "b08", slug: "b08", name: "Las Carnitas de Mayo", phrase: "¡Las carnitas de Mayo! ¡Maciza y cuerito!" },
+  { id: 63, bonusKey: "b09", slug: "b09", name: "El Licuado Fit", phrase: "¡El licuado fit! ¡Proteína y mezcal!" },
+  { id: 64, bonusKey: "b10", slug: "b10", name: "El Refri Vacío", phrase: "¡El refri vacío! ¡Puro eco adentro!" },
+  { id: 65, bonusKey: "b11", slug: "b11", name: "La Favorita del Tío Efrén", phrase: "¡La favorita del tío Efrén! ¡Sin disimulo!" },
+  { id: 66, bonusKey: "b12", slug: "b12", name: "Tacos de San Felipe", phrase: "¡Tacos de San Felipe! ¡Doble tortilla!" },
+  { id: 67, bonusKey: "b13", slug: "b13", name: "Lentes de Milhouse", phrase: "¡Lentes de Milhouse! ¡Aumento pa'l chisme!" },
+  { id: 68, bonusKey: "b14", slug: "b14", name: "Beco en su Galaxia", phrase: "¡Beco en su galaxia! ¡Mundo apagado!" },
+  { id: 69, bonusKey: "b15", slug: "b15", name: "Panqué Taco Peludo", phrase: "¡Panqué taco peludo! ¡Gordito y feliz!" },
+  { id: 70, bonusKey: "b16", slug: "b16", name: "Alta Sociedad de Bolsillo", phrase: "¡Alta sociedad! ¡Copa llena, bolsa vacía!" },
+  { id: 71, bonusKey: "b17", slug: "b17", name: "Monólogo sin Freno", phrase: "¡Monólogo sin freno! ¡Mina no respira!" },
+  { id: 72, bonusKey: "b18", slug: "b18", name: "Pelea sin Subtítulos", phrase: "¡Pelea sin subtítulos! ¡Nadie le entiende!" },
+  { id: 73, bonusKey: "b19", slug: "b19", name: "Palabra Prima", phrase: "¡Palabra prima! ¡Cuidado con el impostor!" },
+  { id: 74, bonusKey: "b20", slug: "b20", name: "100 Mexicanos Dijeron", phrase: "¡Cien mexicanos dijeron! ¡Dale al botón!" },
+  { id: 75, bonusKey: "b21", slug: "b21", name: "¿Quién Quiere Ser Millonario?", phrase: "¡Millonario! ¡Última palabra!" },
+  { id: 76, bonusKey: "b22", slug: "b22", name: "El Mezcalímetro", phrase: "¡El mezcalímetro! ¡Sube la temperatura!" },
+  { id: 77, bonusKey: "b23", slug: "b23", name: "La Maleta Viajera", phrase: "¡La maleta viajera! ¡A correr la cuadra!" },
+  { id: 78, bonusKey: "b24", slug: "b24", name: "Calzones de la Suerte", phrase: "¡Calzones de la suerte! ¡Rojo o amarillo!" },
+  { id: 79, bonusKey: "b25", slug: "b25", name: "Las 12 Campanadas", phrase: "¡Las doce campanadas! ¡Feliz Año Nuevo!" },
+  { id: 80, bonusKey: "b26", slug: "b26", name: "Recalentado Sagrado", phrase: "¡Recalentado sagrado! ¡Pasa el plato!" },
+  { id: 81, bonusKey: "b27", slug: "b27", name: "Javi y Eli Chanekes", phrase: "¡Javi y Eli chanekes! ¡Dueños de la copa!" },
+];
+
+COPA.ALL_CARDS = [...COPA.CARDS, ...COPA.BONUS_31];
+
 COPA.PLAYERS_CATALOG = [
   { id: "p01", cardId: 1,  name: "Mayo (Brazos Cortos)", short: "MA", locked: false },
   { id: "p02", cardId: 2,  name: "La Enfermera", short: "EN", locked: false },
   { id: "p03", cardId: 3,  name: "Víctor (El Beco)", short: "BE", locked: false },
   { id: "p04", cardId: 4,  name: "La Nutrióloga", short: "NU", locked: false },
   { id: "p05", cardId: 5,  name: "La No Sabo Queen", short: "NS", locked: false },
-  { id: "p06", cardId: 6,  name: "Ariana (Churpiana)", short: "AR", locked: false },
+  { id: 6 ? "p06" : "p06", cardId: 6, name: "Ariana (Churpiana)", short: "AR", locked: false },
   { id: "p07", cardId: 7,  name: "Susana (Muletas)", short: "SU", locked: false },
   { id: "p08", cardId: 8,  name: "Lalo (Benito Bodoque)", short: "LA", locked: false },
   { id: "p09", cardId: 9,  name: "Mirna (Fuetazo)", short: "MI", locked: false },
@@ -135,7 +172,6 @@ COPA.CONTENT = {
     "Ripinga", "Tuano", "Tlayudas", "Formato 60×60", "Fuetazo",
     "Maracuyá", "El Gallinazo", "Pasaporte", "Extintor",
   ],
-  // 19 preguntas reales de la encuesta familiar (Google Sheets)
   mostLikely: [
     "¿Quién es más probable que se tome una cerveza primero?",
     "¿Quién es más probable que regañe a Lalo?",
@@ -157,7 +193,6 @@ COPA.CONTENT = {
     "¿Quién es más probable que se coma la comida de otros?",
     "¿Quién es más probable que se duerma en cualquier lado?",
   ],
-  // Secretos, manías, propósitos y anécdotas precargados del Google Sheets
   vaultSecrets: [
     { cat: "🤫 Confesión", author: "Lalo", playerId: "p08", text: "Un día entré al baño de damas por error." },
     { cat: "🎯 Propósito fallido", author: "Lalo", playerId: "p08", text: "Propósito que ni intenté este año: bajar de peso." },
@@ -206,8 +241,14 @@ COPA.CONTENT = {
   ],
 };
 
+COPA.assetVerQuery = () => (COPA.CONFIG.ASSET_VER ? `?v=${COPA.CONFIG.ASSET_VER}` : "");
 COPA.pad2 = (n) => String(n).padStart(2, "0");
-COPA.getCardById = (id) => COPA.CARDS.find((c) => c.id === Number(id)) || COPA.CARDS[0];
+COPA.getCardById = (id) => COPA.ALL_CARDS.find((c) => c.id === Number(id)) || COPA.CARDS[0];
+COPA.getDeckCards = (deckMode) => (deckMode === "bonus31" ? COPA.ALL_CARDS : COPA.CARDS);
+COPA.cardCode = (cardOrId) => {
+  const card = typeof cardOrId === "object" ? cardOrId : COPA.getCardById(cardOrId);
+  return card && card.bonusKey ? card.bonusKey.toUpperCase() : `#${COPA.pad2(card ? card.id : cardOrId)}`;
+};
 
 COPA.imgFallbackSvg = (label) => {
   const safe = String(label || "🎴").slice(0, 18);
@@ -221,16 +262,27 @@ COPA.imgFallbackSvg = (label) => {
   )}`;
 };
 
-COPA.cardImgSrc = (cardId) => `${COPA.CONFIG.IMG_PATH}${COPA.getCardById(cardId).slug}.webp`;
+COPA.cardImgSrc = (cardId) => {
+  const card = COPA.getCardById(cardId);
+  const v = COPA.assetVerQuery();
+  if (card.bonusKey) return `${COPA.CONFIG.BONUS_IMG_PATH}${card.bonusKey}.webp${v}`;
+  return `${COPA.CONFIG.IMG_PATH}${card.slug}.webp${v}`;
+};
 
 COPA.handleCardImgError = (imgEl, cardId) => {
   const card = COPA.getCardById(cardId);
   const step = Number(imgEl.dataset.fb || 0);
-  const candidates = [
-    `${COPA.CONFIG.IMG_PATH}${card.slug}.png`,
-    `${COPA.CONFIG.IMG_PATH}${card.slug}.jpg`,
-    `${COPA.CONFIG.IMG_PATH}${COPA.pad2(card.id)}.webp`,
-  ];
+  const v = COPA.assetVerQuery();
+  const candidates = card.bonusKey
+    ? [
+        `${COPA.CONFIG.BONUS_IMG_PATH}${card.bonusKey}.png${v}`,
+        `${COPA.CONFIG.BONUS_IMG_PATH}${card.bonusKey}.jpg${v}`,
+      ]
+    : [
+        `${COPA.CONFIG.IMG_PATH}${card.slug}.png${v}`,
+        `${COPA.CONFIG.IMG_PATH}${card.slug}.jpg${v}`,
+        `${COPA.CONFIG.IMG_PATH}${COPA.pad2(card.id)}.webp${v}`,
+      ];
   if (step < candidates.length) {
     imgEl.dataset.fb = String(step + 1);
     imgEl.src = candidates[step];
@@ -242,5 +294,5 @@ COPA.handleCardImgError = (imgEl, cardId) => {
 
 COPA.eventImgSrc = (eventKey) => {
   const ev = COPA.EVENTS[eventKey];
-  return ev ? `${COPA.CONFIG.EVENTS_PATH}${ev.img}.webp` : "";
+  return ev ? `${COPA.CONFIG.EVENTS_PATH}${ev.img}.webp${COPA.assetVerQuery()}` : "";
 };
