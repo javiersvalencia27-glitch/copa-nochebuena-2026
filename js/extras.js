@@ -5,10 +5,12 @@ COPA.Extras = (() => {
   let varBoardSlot = 1;
   let varMode = "llena";
   let impostorRevealed = false;
+  let impostorAwarded = false;
 
   // Impostor móvil
   let mobileImpRound = 1;
   let mobileImpCount = 1;
+  let mobileImpMode = "prima"; // "prima" | "clasico"
 
   // Probable / Secretos (TV)
   let partySubMode = "probable"; // "probable" | "boveda"
@@ -81,7 +83,7 @@ COPA.Extras = (() => {
     `;
   }
 
-  // ---- VAR DETERMINISTA (CON SELECTOR DE TABLA 1..6 Y MAZO) ----
+  // ---- VAR DETERMINISTA (CON SELECTOR DE TABLA 1..6, MAZO Y PUNTOS NIVELADOS) ----
   function checkVictory(board16, calledSet, mode) {
     const hit = board16.map((id) => calledSet.has(id));
     if (mode === "llena") return hit.every(Boolean);
@@ -110,6 +112,7 @@ COPA.Extras = (() => {
     const valid = checkVictory(board, calledSet, varMode);
     const hitsCount = board.filter((id) => calledSet.has(id)).length;
     const player = COPA.Players.getById(varPlayerId);
+    const winPts = varMode === "llena" ? 25 : 15;
 
     el.innerHTML = `
       <div class="card-box scroll-box text-center">
@@ -124,9 +127,9 @@ COPA.Extras = (() => {
               ${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === varBoardSlot ? "selected" : ""}>Tabla ${n}</option>`).join("")}
             </select>
             <select class="select-input" style="width:auto;padding:6px 10px;font-size:0.84rem;text-transform:none;" onchange="COPA.Extras.setVarMode(this.value)">
-              <option value="llena" ${varMode === "llena" ? "selected" : ""}>Tabla Llena (16)</option>
-              <option value="linea" ${varMode === "linea" ? "selected" : ""}>Línea</option>
-              <option value="esquinas" ${varMode === "esquinas" ? "selected" : ""}>4 Esquinas</option>
+              <option value="llena" ${varMode === "llena" ? "selected" : ""}>Tabla Llena (16 · +25)</option>
+              <option value="linea" ${varMode === "linea" ? "selected" : ""}>Línea (+15)</option>
+              <option value="esquinas" ${varMode === "esquinas" ? "selected" : ""}>4 Esquinas (+15)</option>
             </select>
           </div>
         </div>
@@ -136,7 +139,7 @@ COPA.Extras = (() => {
             ${valid ? `✅ ¡LOTERÍA VÁLIDA para ${player.name} (Tabla #${varBoardSlot})! (${hitsCount}/16)` : `🚨 FALSO GRITO — Aún incompleta (${hitsCount}/16)`}
           </div>
           ${valid
-            ? `<button class="btn btn-sm btn-gold" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();COPA.Players.addPoints('${player.id}', 30);">🏆 Validar (+30 pts)</button>`
+            ? `<button class="btn btn-sm btn-gold" onclick="COPA.Audio.playSfx('fanfare');COPA.Extras.launchConfetti();COPA.Players.addPoints('${player.id}', ${winPts});">🏆 Validar (+${winPts} pts)</button>`
             : `<button class="btn btn-sm btn-danger" onclick="COPA.Players.addPoints('${player.id}', -10);COPA.Players.addMezcal('${player.id}', 1);">🥃 Castigo (-10 pts y +1 Mezcal)</button>`}
         </div>
 
@@ -158,17 +161,30 @@ COPA.Extras = (() => {
     `;
   }
 
-  // ---- EL IMPOSTOR ----
-  function computeImpostorRound(roomCode, round, count) {
+  // ---- EL IMPOSTOR (MODO PALABRA PRIMA + CLÁSICO + PUNTOS NIVELADOS) ----
+  function computeImpostorRound(roomCode, round, count, mode = "prima") {
     const safeCount = Math.max(1, Math.min(2, Number(count) || 1));
-    const words = COPA.Net.seededShuffle(COPA.CONTENT.impostorWords, `IMP_W::${roomCode}`);
-    const word = words[(Math.max(1, round) - 1) % words.length];
+    const safeMode = mode === "clasico" ? "clasico" : "prima";
+    let word = "";
+    let cousinWord = "";
+
+    if (safeMode === "prima" && COPA.CONTENT.impostorCousinPairs && COPA.CONTENT.impostorCousinPairs.length > 0) {
+      const pairs = COPA.Net.seededShuffle(COPA.CONTENT.impostorCousinPairs, `IMP_PRIMA::${roomCode}`);
+      const pair = pairs[(Math.max(1, round) - 1) % pairs.length];
+      const flip = (COPA.Net.hashString(`IMP_FLIP::${roomCode}::R${round}`) & 1) === 1;
+      word = flip ? pair[1] : pair[0];
+      cousinWord = flip ? pair[0] : pair[1];
+    } else {
+      const words = COPA.Net.seededShuffle(COPA.CONTENT.impostorWords, `IMP_W::${roomCode}`);
+      word = words[(Math.max(1, round) - 1) % words.length];
+    }
+
     const shuffledPlayers = COPA.Net.seededShuffle(
       COPA.PLAYERS_CATALOG.map((p) => p.id),
-      `IMP_P::${roomCode}::R${round}::C${safeCount}`
+      `IMP_P::${roomCode}::R${round}::C${safeCount}::${safeMode}`
     );
     const impostors = shuffledPlayers.slice(0, safeCount);
-    return { word, impostors, count: safeCount };
+    return { word, cousinWord, impostors, count: safeCount, mode: safeMode };
   }
 
   function unlockImpostorHost() {
@@ -182,6 +198,7 @@ COPA.Extras = (() => {
     const st = COPA.Players.getState();
     st.impostorRound = Math.max(1, (st.impostorRound || 1) + delta);
     impostorRevealed = false;
+    impostorAwarded = false;
     resetStopwatch();
     COPA.Players.persist();
     COPA.Audio.playSfx("click");
@@ -192,6 +209,17 @@ COPA.Extras = (() => {
     const st = COPA.Players.getState();
     st.impostorCount = Math.max(1, Math.min(2, Number(n) || 1));
     impostorRevealed = false;
+    impostorAwarded = false;
+    COPA.Players.persist();
+    COPA.Audio.playSfx("click");
+    renderImpostorHost();
+  }
+
+  function setImpostorMode(mode) {
+    const st = COPA.Players.getState();
+    st.impostorMode = mode === "clasico" ? "clasico" : "prima";
+    impostorRevealed = false;
+    impostorAwarded = false;
     COPA.Players.persist();
     COPA.Audio.playSfx("click");
     renderImpostorHost();
@@ -204,6 +232,29 @@ COPA.Extras = (() => {
     renderImpostorHost();
   }
 
+  function awardImpostorWin(winnerType) {
+    if (impostorAwarded) return;
+    const room = COPA.App.getRoom();
+    const st = COPA.Players.getState();
+    const round = st.impostorRound || 1;
+    const count = st.impostorCount || 1;
+    const mode = st.impostorMode || "prima";
+    const data = computeImpostorRound(room, round, count, mode);
+
+    if (winnerType === "impostor") {
+      data.impostors.forEach((id) => COPA.Players.addPoints(id, 20));
+    } else {
+      COPA.PLAYERS_CATALOG.forEach((p) => {
+        if (!data.impostors.includes(p.id)) COPA.Players.addPoints(p.id, 10);
+      });
+      data.impostors.forEach((id) => COPA.Players.addMezcal(id, 1));
+    }
+    impostorAwarded = true;
+    COPA.Audio.playSfx("fanfare");
+    launchConfetti();
+    renderImpostorHost();
+  }
+
   function renderImpostorHost() {
     const el = document.getElementById("tab-impostor");
     if (!el) return;
@@ -212,8 +263,8 @@ COPA.Extras = (() => {
       el.innerHTML = `
         <div class="card-box lock-stage">
           <div class="big-lock">🔒</div>
-          <h2>Juego 3: El Impostor Familiar</h2>
-          <p class="subtitle">Al desbloquear, dicta el código <strong>${COPA.CONFIG.UNLOCK_CODES.impostor}</strong> para que cada quien vea su rol en su celular.</p>
+          <h2>Juego 3: El Impostor Familiar (Palabra Prima / Clásico)</h2>
+          <p class="subtitle">Al desbloquear, dicta el código <strong>${COPA.CONFIG.UNLOCK_CODES.impostor}</strong> para que cada quien vea su palabra en su celular.</p>
           <button class="btn btn-gold btn-lg" onclick="COPA.Extras.unlockImpostorHost()">
             🔓 Desbloquear El Impostor
           </button>
@@ -226,7 +277,8 @@ COPA.Extras = (() => {
     const st = COPA.Players.getState();
     const round = st.impostorRound || 1;
     const count = st.impostorCount || 1;
-    const data = computeImpostorRound(room, round, count);
+    const mode = st.impostorMode || "prima";
+    const data = computeImpostorRound(room, round, count, mode);
     const impNames = data.impostors.map((id) => COPA.Players.getById(id).name).join(" y ");
 
     el.innerHTML = `
@@ -234,11 +286,15 @@ COPA.Extras = (() => {
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <span class="badge-festive" style="margin:0;">🔑 Cód. Celulares: ${COPA.CONFIG.UNLOCK_CODES.impostor}</span>
           ${stopwatchHtml()}
-          <span class="pill pill-teal">Ronda ${round} • ${count} Impostor${count > 1 ? "es" : ""}</span>
+          <span class="pill pill-teal">Ronda ${round} • ${mode === "prima" ? "🎭 Palabra Prima" : "🕵️ Clásico"}</span>
         </div>
 
-        <h2>🕵️ El Impostor Familiar</h2>
-        <p class="subtitle-sm">Los inocentes ven la palabra en su celular. <strong>Los impostores NO ven ninguna palabra.</strong> El cronómetro corre hasta que lo pauses.</p>
+        <h2>${mode === "prima" ? "🎭 Impostor: Palabra Prima" : "🕵️ El Impostor Clásico"}</h2>
+        <p class="subtitle-sm">
+          ${mode === "prima"
+            ? "Todos ven una palabra, pero <strong>el impostor recibe una palabra prima/parecida sin saber que es el impostor</strong>. ¡A ver quién se delata!"
+            : "Los inocentes ven la palabra en su celular. <strong>Los impostores NO ven ninguna palabra.</strong>"}
+        </p>
 
         <div class="controls-row">
           <button class="btn btn-outline" onclick="COPA.Extras.changeHostImpostorRound(-1)">◀ Anterior</button>
@@ -247,14 +303,20 @@ COPA.Extras = (() => {
         </div>
 
         <div class="controls-row mt-12">
-          <button class="btn btn-sm ${count === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(1)">🕵️ 1 Impostor</button>
-          <button class="btn btn-sm ${count === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(2)">🕵️🕵️ 2 Impostores</button>
+          <button class="btn btn-sm ${mode === "prima" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setImpostorMode('prima')">🎭 Palabra Prima</button>
+          <button class="btn btn-sm ${mode === "clasico" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setImpostorMode('clasico')">🕵️ Clásico</button>
+          <button class="btn btn-sm ${count === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(1)">1 Impostor</button>
+          <button class="btn btn-sm ${count === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setImpostorCount(2)">2 Impostores</button>
         </div>
 
         <div class="secret-box">
           ${impostorRevealed ? `
-            <div style="color:var(--muted);font-size:0.85rem;">Palabra Secreta de la Ronda ${round}:</div>
+            <div style="color:var(--muted);font-size:0.85rem;">${mode === "prima" ? "Palabra Real (Inocentes):" : `Palabra Secreta de la Ronda ${round}:`}</div>
             <div class="secret-word">${data.word}</div>
+            ${mode === "prima" ? `
+              <div style="color:var(--muted);font-size:0.85rem;margin-top:8px;">Palabra Prima (Impostor):</div>
+              <div style="font-size:1.35rem;font-weight:900;color:var(--gold);">${data.cousinWord}</div>
+            ` : ""}
             <div style="color:var(--muted);font-size:0.85rem;margin-top:10px;">Impostor${count > 1 ? "es" : ""}:</div>
             <div class="secret-impostor">🕵️ ${impNames}</div>
           ` : `
@@ -263,15 +325,27 @@ COPA.Extras = (() => {
           `}
         </div>
 
-        <button class="btn ${impostorRevealed ? "btn-outline" : "btn-danger"}" onclick="COPA.Extras.toggleRevealImpostor()">
-          ${impostorRevealed ? "🙈 Volver a Ocultar" : "🚨 Revelar Palabra e Impostor(es)"}
-        </button>
+        <div class="controls-row" style="margin-bottom:0;">
+          <button class="btn ${impostorRevealed ? "btn-outline" : "btn-danger"}" onclick="COPA.Extras.toggleRevealImpostor()">
+            ${impostorRevealed ? "🙈 Volver a Ocultar" : "🚨 Revelar Palabra e Impostor(es)"}
+          </button>
+        </div>
+
+        ${impostorRevealed ? `
+          <div class="controls-row mt-12" style="margin-bottom:0;">
+            ${impostorAwarded
+              ? `<span class="pill pill-teal">✅ Puntos de la Ronda ${round} registrados en Marcador</span>`
+              : `<button class="btn btn-sm btn-magenta" onclick="COPA.Extras.awardImpostorWin('impostor')">🕵️ Ganó Impostor (+20 pts c/u)</button>
+                 <button class="btn btn-sm btn-teal" onclick="COPA.Extras.awardImpostorWin('inocentes')">🛡️ Ganan Inocentes (+10 pts y 🥃 al impostor)</button>`}
+          </div>
+        ` : ""}
       </div>
     `;
   }
 
   function changeMobileImpRound(delta) { mobileImpRound = Math.max(1, mobileImpRound + delta); COPA.Audio.playSfx("click"); renderImpostorMobile(); }
   function setMobileImpCount(n) { mobileImpCount = Math.max(1, Math.min(2, Number(n) || 1)); COPA.Audio.playSfx("click"); renderImpostorMobile(); }
+  function setMobileImpMode(mode) { mobileImpMode = mode === "clasico" ? "clasico" : "prima"; COPA.Audio.playSfx("click"); renderImpostorMobile(); }
 
   function renderImpostorMobile() {
     const el = document.getElementById("mtab-impostor");
@@ -292,28 +366,30 @@ COPA.Extras = (() => {
     }
 
     const room = COPA.App.getRoom();
-    const { word, impostors } = computeImpostorRound(room, mobileImpRound, mobileImpCount);
+    const { word, cousinWord, impostors, mode } = computeImpostorRound(room, mobileImpRound, mobileImpCount, mobileImpMode);
     const isImp = impostors.includes(player.id);
 
     el.innerHTML = `
       <div class="dice-stage">
-        <span class="badge-festive">EL IMPOSTOR • MODO SECRETO</span>
+        <span class="badge-festive">EL IMPOSTOR • ${mode === "prima" ? "PALABRA PRIMA" : "CLÁSICO"}</span>
         <div class="controls-row mt-12">
           <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileImpRound(-1)">-</button>
           <span class="pill pill-gold">Ronda ${mobileImpRound}</span>
           <button class="btn btn-xs btn-outline" onclick="COPA.Extras.changeMobileImpRound(1)">+</button>
         </div>
         <div class="controls-row">
-          <button class="btn btn-xs ${mobileImpCount === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(1)">1 Impostor</button>
-          <button class="btn btn-xs ${mobileImpCount === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(2)">2 Impostores</button>
+          <button class="btn btn-xs ${mobileImpMode === "prima" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setMobileImpMode('prima')">🎭 Prima</button>
+          <button class="btn btn-xs ${mobileImpMode === "clasico" ? "btn-gold" : "btn-outline"}" onclick="COPA.Extras.setMobileImpMode('clasico')">🕵️ Clásico</button>
+          <button class="btn btn-xs ${mobileImpCount === 1 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(1)">1 Imp.</button>
+          <button class="btn btn-xs ${mobileImpCount === 2 ? "btn-magenta" : "btn-outline"}" onclick="COPA.Extras.setMobileImpCount(2)">2 Imp.</button>
         </div>
 
         <div id="mobile-secret-box" class="secret-box">
           <div style="font-size:2.2rem;">🙈</div>
-          <p class="subtitle-sm" style="margin:6px 0 0;">Mantén presionado el botón de abajo para ver tu rol sin que nadie mire.</p>
+          <p class="subtitle-sm" style="margin:6px 0 0;">Mantén presionado el botón de abajo para ver tu ${mode === "prima" ? "palabra" : "rol"} sin que nadie mire.</p>
         </div>
 
-        <button id="btn-hold-secret" class="btn btn-gold btn-lg">👁️ Mantener para ver mi Rol</button>
+        <button id="btn-hold-secret" class="btn btn-gold btn-lg">👁️ Mantener para ver mi ${mode === "prima" ? "Palabra" : "Rol"}</button>
       </div>
     `;
 
@@ -321,7 +397,14 @@ COPA.Extras = (() => {
     const box = document.getElementById("mobile-secret-box");
     const show = (e) => {
       e.preventDefault();
-      if (isImp) {
+      if (mode === "prima") {
+        const myWord = isImp ? cousinWord : word;
+        box.innerHTML = `
+          <div style="font-size:0.8rem;color:var(--gold);font-weight:800;">🎭 TU PALABRA SECRETA:</div>
+          <div class="secret-word">${myWord}</div>
+          <p class="subtitle-sm" style="margin-top:6px;">Da una pista sutil. <strong>No sabes si tu palabra es la real o la prima.</strong></p>
+        `;
+      } else if (isImp) {
         box.innerHTML = `
           <div class="secret-impostor">🕵️ ¡ERES EL IMPOSTOR!</div>
           <p class="subtitle-sm" style="margin-top:8px;color:#ffd6df;">
@@ -558,7 +641,6 @@ COPA.Extras = (() => {
       return;
     }
 
-    // Sub-modo: Bóveda de Secretos precargada del Google Sheet
     const item = vaultDeck[vaultIdx];
     const mappedPlayer = item.playerId ? COPA.Players.getById(item.playerId) : null;
 
@@ -621,7 +703,7 @@ COPA.Extras = (() => {
 
   function saveLockedVote(roundNum, targetId) {
     const votes = loadLockedVotes();
-    if (votes[roundNum]) return; // Ya está sellado, nunca sobrescribe
+    if (votes[roundNum]) return;
     votes[roundNum] = {
       targetId,
       time: new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
@@ -633,7 +715,7 @@ COPA.Extras = (() => {
 
   function pickMobileVote(playerId) {
     const votes = loadLockedVotes();
-    if (votes[mobileVoteRound]) return; // Bloqueado
+    if (votes[mobileVoteRound]) return;
     const target = COPA.Players.getById(playerId);
     if (!confirm(`¿Sellar tu voto por ${target.name} para la Pregunta #${mobileVoteRound}?\n\nUna vez sellado NO podrás cambiarlo.`)) {
       return;
@@ -759,7 +841,7 @@ COPA.Extras = (() => {
 
     el.innerHTML = `
       <div class="card-box scroll-box text-center">
-        <span class="badge-festive">GRAN FINAL • NOCHEBUENA 2026</span>
+        <span class="badge-festive">GRAN FINAL • AÑO NUEVO 2026</span>
         <h2>👑 Ceremonia de Premiación</h2>
 
         <div class="podium-grid">
@@ -799,10 +881,13 @@ COPA.Extras = (() => {
     unlockImpostorHost,
     changeHostImpostorRound,
     setImpostorCount,
+    setImpostorMode,
     toggleRevealImpostor,
+    awardImpostorWin,
     renderImpostorHost,
     changeMobileImpRound,
     setMobileImpCount,
+    setMobileImpMode,
     renderImpostorMobile,
     unlockSecretosHost,
     setPartySubMode,
