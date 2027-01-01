@@ -113,7 +113,7 @@ COPA.Serpientes = (() => {
   function shuffleTurnOrder() {
     const st = COPA.Players.getState();
     const ids = COPA.PLAYERS_CATALOG.map((p) => p.id);
-    st.turnOrder = COPA.Net.seededShuffle(ids, `TURN_ORDER::${Date.now()}::${Math.random()}`);
+    st.turnOrder = COPA.Net.seededShuffle(ids, `TURN_ORDER::${Date.now()}::${Math.random()});
     st.turnIndex = 0;
     COPA.Players.persist();
     COPA.Audio.playSfx("dice");
