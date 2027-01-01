@@ -3,6 +3,8 @@ window.COPA = window.COPA || {};
 COPA.Audio = (() => {
   let muted = false;
   let currentCardAudio = null;
+  let currentEventAudio = null;
+  let eventDelayTimer = null;
   let audioCtx = null;
   const sfxCache = {};
 
@@ -57,13 +59,13 @@ COPA.Audio = (() => {
     }
   }
 
-  function speakFallback(text) {
+  function speakFallback(text, rate = 1.02) {
     if (muted || !("speechSynthesis" in window)) return;
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "es-MX";
-      u.rate = 1.02;
+      u.rate = rate;
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
@@ -79,28 +81,75 @@ COPA.Audio = (() => {
     }
   }
 
-  function playCard(cardId) {
+  function stopEvent() {
+    if (eventDelayTimer) {
+      clearTimeout(eventDelayTimer);
+      eventDelayTimer = null;
+    }
+    if (currentEventAudio) {
+      currentEventAudio.pause();
+      currentEventAudio.currentTime = 0;
+      currentEventAudio = null;
+    }
+  }
+
+  function playCard(cardId, opts = {}) {
     if (muted) return;
     stopCard();
     const card = COPA.getCardById(cardId);
-    const src = `${COPA.CONFIG.AUDIO_CARDS_PATH}${COPA.pad2(card.id)}.mp3`;
+    const v = COPA.assetVerQuery ? COPA.assetVerQuery() : "";
+    const turbo = !!opts.turbo;
+    const rate = Number(opts.rate) || 1.0;
+
+    let src = "";
+    if (card.bonusKey) {
+      src = `${COPA.CONFIG.AUDIO_BONUS_PATH}${card.bonusKey}.mp3${v}`;
+    } else if (turbo && COPA.CONFIG.AUDIO_CARDS_TURBO_PATH) {
+      src = `${COPA.CONFIG.AUDIO_CARDS_TURBO_PATH}${COPA.pad2(card.id)}.mp3${v}`;
+    } else {
+      src = `${COPA.CONFIG.AUDIO_CARDS_PATH}${COPA.pad2(card.id)}.mp3${v}`;
+    }
+
+    const fallbackText = turbo ? card.name : card.phrase;
     const audio = new Audio(src);
     currentCardAudio = audio;
     audio.volume = 1.0;
-    audio.onerror = () => speakFallback(card.phrase);
-    audio.play().catch(() => speakFallback(card.phrase));
+    audio.playbackRate = rate;
+    audio.onerror = () => speakFallback(fallbackText, rate);
+    audio.play().catch(() => speakFallback(fallbackText, rate));
+  }
+
+  function playEvent(eventKey) {
+    if (muted) return;
+    const ev = COPA.EVENTS && COPA.EVENTS[eventKey];
+    if (!ev || !ev.img || !COPA.CONFIG.AUDIO_EVENTS_PATH) return;
+    stopEvent();
+    const v = COPA.assetVerQuery ? COPA.assetVerQuery() : "";
+    const src = `${COPA.CONFIG.AUDIO_EVENTS_PATH}${ev.img}.mp3${v}`;
+    eventDelayTimer = setTimeout(() => {
+      if (muted) return;
+      const audio = new Audio(src);
+      currentEventAudio = audio;
+      audio.volume = 1.0;
+      audio.play().catch(() => {});
+    }, 180);
   }
 
   function toggleMute() {
     muted = !muted;
-    if (muted) stopCard();
+    if (muted) {
+      stopCard();
+      stopEvent();
+    }
     return muted;
   }
 
   return {
     playSfx,
     playCard,
+    playEvent,
     stopCard,
+    stopEvent,
     toggleMute,
     isMuted: () => muted,
   };
