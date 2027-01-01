@@ -5,6 +5,7 @@ COPA.Loteria = (() => {
   let called = [];
   let autoTimer = null;
   let autoIntervalMs = 6000;
+  let historyRevealed = false; // Oculto por defecto para evitar despistados/tramposos
   let historyQuery = "";
 
   let mobileRound = 1;
@@ -52,6 +53,7 @@ COPA.Loteria = (() => {
     const ids = COPA.getDeckCards(mode).map((c) => c.id);
     deck = COPA.Net.seededShuffle(ids, `DECK::${room}::R${round}::${mode}::${Date.now()}`);
     called = [];
+    historyRevealed = false;
     historyQuery = "";
     stopAuto();
   }
@@ -90,6 +92,8 @@ COPA.Loteria = (() => {
       renderHost();
       return;
     }
+    historyRevealed = false;
+    historyQuery = "";
     const nextId = deck.shift();
     called.unshift(nextId);
     COPA.Audio.playCard(nextId, getVoiceOpts(nextId));
@@ -130,6 +134,8 @@ COPA.Loteria = (() => {
       stopAuto();
     } else {
       if (deck.length === 0) return;
+      historyRevealed = false;
+      historyQuery = "";
       drawNext();
       startAutoLoop();
     }
@@ -145,8 +151,21 @@ COPA.Loteria = (() => {
     renderHost();
   }
 
+  function toggleHistory(forceState) {
+    historyRevealed = typeof forceState === "boolean" ? forceState : !historyRevealed;
+    if (historyRevealed) {
+      stopAuto();
+      COPA.Audio.stopCard();
+    } else {
+      historyQuery = "";
+    }
+    COPA.Audio.playSfx("click");
+    renderHost();
+  }
+
   function pauseForVar() {
     stopAuto();
+    historyRevealed = false;
     COPA.Audio.stopCard();
     COPA.Audio.playSfx("click");
     renderHost();
@@ -243,38 +262,54 @@ COPA.Loteria = (() => {
         </div>
 
         <div class="card-box scroll-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-            <h3 style="margin:0;">🕵️ Historial Anti-Tramposos (${called.length})</h3>
-            ${called.length > 0 ? `
-              <input id="loteria-hist-search" type="search" value="${historyQuery.replace(/"/g, "&quot;")}"
-                placeholder="🔍 Verificar carta o #..."
-                oninput="COPA.Loteria.filterHistoryDOM(this.value)"
-                style="padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,0.28);color:#fff;font-size:0.82rem;max-width:200px;" />
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <h3 style="margin:0;">${historyRevealed ? "👁️" : "🔒"} Historial Anti-Tramposos (${called.length})</h3>
+            ${historyRevealed && called.length > 0 ? `
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <input id="loteria-hist-search" type="search" value="${historyQuery.replace(/"/g, "&quot;")}"
+                  placeholder="🔍 Verificar carta o #..."
+                  oninput="COPA.Loteria.filterHistoryDOM(this.value)"
+                  style="padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:rgba(0,0,0,0.28);color:#fff;font-size:0.82rem;max-width:190px;" />
+                <button class="btn btn-xs btn-danger" onclick="COPA.Loteria.toggleHistory(false)">🙈 Cerrar</button>
+              </div>
             ` : ""}
           </div>
+
           ${called.length === 0
             ? `<p class="subtitle-sm">Aún no sale ninguna carta en esta ronda.</p>`
-            : `<p id="loteria-history-status" class="subtitle-sm" style="margin:0 0 8px;font-weight:700;">Toca cualquier carta cantada para repetir su voz.</p>
-               <div class="history-grid" id="loteria-history-grid">
-                ${called.map((id, idx) => {
-                  const c = COPA.getCardById(id);
-                  const code = COPA.cardCode(c);
-                  const turnNum = called.length - idx;
-                  const searchKey = normText(`${c.name} ${code} ${id} ${c.slug}`);
-                  const hide = qNorm && !searchKey.includes(qNorm) ? 'style="display:none;"' : "";
-                  return `
-                    <div class="hist-chip" ${hide} data-search="${searchKey}" title="Turno ${turnNum}° — ${c.name} (clic para oír)" onclick="COPA.Loteria.playHistoryCard(${id})" style="cursor:pointer;">
-                      <img src="${COPA.cardImgSrc(id)}" onerror="COPA.handleCardImgError(this, ${id})" alt="${c.name}">
-                      <span>${turnNum}° · ${code}</span>
-                    </div>
-                  `;
-                }).join("")}
-              </div>`
+            : !historyRevealed
+              ? `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 16px;border:1px dashed var(--border);border-radius:14px;background:rgba(0,0,0,0.18);">
+                  <div style="font-size:3rem;margin-bottom:8px;">🙈</div>
+                  <h4 style="margin:0 0 6px;color:var(--gold);">Pantalla Cerrada (Modo Anti-Despistados)</h4>
+                  <p class="subtitle-sm" style="max-width:340px;margin:0 0 14px;">
+                    Las <strong>${called.length}</strong> cartas cantadas están ocultas para que nadie se ponga al corriente sin poner atención.
+                  </p>
+                  <button class="btn btn-outline" onclick="COPA.Loteria.toggleHistory(true)">
+                    👁️ Abrir Historial (Solo Anfitrión)
+                  </button>
+                  <div style="font-size:0.74rem;color:var(--muted);margin-top:8px;">Pausa el Auto-Cantor al abrir y se cierra solo al cantar la siguiente carta.</div>
+                </div>`
+              : `<p id="loteria-history-status" class="subtitle-sm" style="margin:0 0 8px;font-weight:700;">Toca cualquier carta cantada para repetir su voz.</p>
+                 <div class="history-grid" id="loteria-history-grid">
+                  ${called.map((id, idx) => {
+                    const c = COPA.getCardById(id);
+                    const code = COPA.cardCode(c);
+                    const turnNum = called.length - idx;
+                    const searchKey = normText(`${c.name} ${code} ${id} ${c.slug}`);
+                    const hide = qNorm && !searchKey.includes(qNorm) ? 'style="display:none;"' : "";
+                    return `
+                      <div class="hist-chip" ${hide} data-search="${searchKey}" title="Turno ${turnNum}° — ${c.name} (clic para oír)" onclick="COPA.Loteria.playHistoryCard(${id})" style="cursor:pointer;">
+                        <img src="${COPA.cardImgSrc(id)}" onerror="COPA.handleCardImgError(this, ${id})" alt="${c.name}">
+                        <span>${turnNum}° · ${code}</span>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>`
           }
         </div>
       </div>
     `;
-    if (historyQuery.trim()) filterHistoryDOM(historyQuery);
+    if (historyRevealed && historyQuery.trim()) filterHistoryDOM(historyQuery);
   }
 
   function setMobileRound(delta) {
@@ -405,6 +440,7 @@ COPA.Loteria = (() => {
     stopAuto,
     toggleAuto,
     setSpeed,
+    toggleHistory,
     pauseForVar,
     filterHistoryDOM,
     renderHost,
