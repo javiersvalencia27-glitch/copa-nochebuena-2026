@@ -7,12 +7,18 @@ COPA.Net = (() => {
     const p = new URLSearchParams(window.location.search);
     const sala = (p.get("sala") || COPA.CONFIG.DEFAULT_ROOM).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || COPA.CONFIG.DEFAULT_ROOM;
     const rol = (p.get("rol") || "").toLowerCase();
-    return { sala, rol };
+    const unlock = (p.get("unlock") || "").toLowerCase();
+    const mazo = (p.get("mazo") || "").toLowerCase();
+    return { sala, rol, unlock, mazo };
   }
 
-  function getJoinUrl(roomCode) {
+  function getJoinUrl(roomCode, autoUnlock = "", deckMode = "") {
     const base = `${window.location.origin}${window.location.pathname}`;
-    return `${base}?sala=${encodeURIComponent(roomCode)}&rol=jugador`;
+    let url = `${base}?sala=${encodeURIComponent(roomCode)}&rol=jugador`;
+    if (autoUnlock) url += `&unlock=${encodeURIComponent(autoUnlock)}`;
+    if (deckMode === "bonus31") url += `&mazo=31`;
+    else if (deckMode === "base") url += `&mazo=base`;
+    return url;
   }
 
   function hashString(str) {
