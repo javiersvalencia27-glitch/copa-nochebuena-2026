@@ -107,11 +107,12 @@ COPA.App = (() => {
 
   function openQrModal() {
     const autoUnlock = ["serpientes", "impostor", "secretos"].includes(activeHostTab) ? activeHostTab : "";
-    const url = COPA.Net.getJoinUrl(roomCode, autoUnlock);
+    const deckMode = COPA.Loteria.getDeckMode ? COPA.Loteria.getDeckMode() : "bonus31";
+    const url = COPA.Net.getJoinUrl(roomCode, autoUnlock, deckMode);
     document.getElementById("qr-room-label").textContent = roomCode;
     document.getElementById("qr-hint").textContent = autoUnlock
       ? `Este QR ya desbloquea automáticamente: ${autoUnlock.toUpperCase()}`
-      : "QR de entrada general (Lotería activa)";
+      : `QR de entrada general (Lotería ${deckMode === "bonus31" ? "Ed. 31" : "Base 54"})`;
     document.getElementById("qr-url-text").value = url;
     document.getElementById("qr-img").src =
       `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(url)}`;
@@ -166,10 +167,15 @@ COPA.App = (() => {
     openMobileTab("m-loteria");
   }
 
-  function enterMobileMode(room, autoUnlock = "") {
+  function enterMobileMode(room, autoUnlock = "", mazo = "") {
     roomCode = (room || COPA.CONFIG.DEFAULT_ROOM).toUpperCase().replace(/[^A-Z0-9]/g, "") || COPA.CONFIG.DEFAULT_ROOM;
     if (["serpientes", "impostor", "secretos"].includes(autoUnlock)) {
       mobileUnlocked[autoUnlock] = true;
+    }
+    if (mazo === "base" && COPA.Loteria.setMobileDeckMode) {
+      COPA.Loteria.setMobileDeckMode("base", true);
+    } else if ((mazo === "31" || mazo === "bonus31") && COPA.Loteria.setMobileDeckMode) {
+      COPA.Loteria.setMobileDeckMode("bonus31", true);
     }
     document.getElementById("mobile-room-badge").textContent = `Sala: ${roomCode}`;
     showView("view-mobile");
@@ -246,6 +252,7 @@ COPA.App = (() => {
       imgEl.src = COPA.eventImgSrc(eventKey);
       imgEl.classList.remove("hidden");
       imgEl.onerror = () => imgEl.classList.add("hidden");
+      if (COPA.Audio.playEvent) COPA.Audio.playEvent(eventKey);
     } else {
       imgEl.classList.add("hidden");
     }
@@ -265,6 +272,7 @@ COPA.App = (() => {
 
   function closeEventModal() {
     document.getElementById("modal-event").classList.add("hidden");
+    if (COPA.Audio.stopEvent) COPA.Audio.stopEvent();
   }
 
   function updateMuteButtons() {
@@ -327,7 +335,9 @@ COPA.App = (() => {
     };
     document.getElementById("btn-exit-host").onclick = () => {
       document.body.classList.remove("tv-focus");
+      if (COPA.Loteria.stopAuto) COPA.Loteria.stopAuto();
       COPA.Audio.stopCard();
+      if (COPA.Audio.stopEvent) COPA.Audio.stopEvent();
       showView("view-landing");
     };
 
@@ -353,10 +363,10 @@ COPA.App = (() => {
 
   function init() {
     bindEvents();
-    const { sala, rol, unlock } = COPA.Net.getUrlParams();
+    const { sala, rol, unlock, mazo } = COPA.Net.getUrlParams();
     document.getElementById("landing-room-input").value = sala;
     if (rol === "jugador") {
-      enterMobileMode(sala, unlock);
+      enterMobileMode(sala, unlock, mazo);
     } else {
       showView("view-landing");
     }
